@@ -52,18 +52,31 @@ TEST(capture_escape_cancels) {
 
 TEST(capture_steals_duplicate_key) {
     Settings s = loaded(kExample);
-    CHECK(s.players[0].keys[0] == SDL_SCANCODE_U);
+    CHECK(s.players[0].keys[0] == SDL_SCANCODE_Q);
     SDL_Scancode p2 = s.players[1].keys[0];
-    CHECK(s.capture(key(SDL_SCANCODE_U), 0, 3, {}) == Settings::Capture::Done);
-    CHECK(s.players[0].keys[3] == SDL_SCANCODE_U);
+    CHECK(s.capture(key(SDL_SCANCODE_Q), 0, 3, {}) == Settings::Capture::Done);
+    CHECK(s.players[0].keys[3] == SDL_SCANCODE_Q);
     CHECK(s.players[0].keys[0] == SDL_SCANCODE_UNKNOWN);
     CHECK(s.players[1].keys[0] == p2);
 }
 
-TEST(capture_delete_clears) {
+TEST(capture_backspace_clears) {
     Settings s = loaded(kExample);
-    CHECK(s.capture(key(SDL_SCANCODE_DELETE), 0, 2, {}) == Settings::Capture::Done);
+    CHECK(s.capture(key(SDL_SCANCODE_BACKSPACE), 0, 2, {}) == Settings::Capture::Done);
     CHECK(s.players[0].keys[2] == SDL_SCANCODE_UNKNOWN && s.players[0].pad[2].id == -1);
+}
+
+TEST(capture_delete_is_assignable) {        // Supr es tecla por defecto del jugador 2
+    Settings s = loaded(kExample);
+    CHECK(s.capture(key(SDL_SCANCODE_DELETE), 1, B_LQ, {}) == Settings::Capture::Done);
+    CHECK(s.players[1].keys[B_LQ] == SDL_SCANCODE_DELETE);
+}
+
+TEST(capture_respects_device) {
+    Settings s = loaded(kExample);
+    s.players[0].device = InputDevice::Pad;
+    CHECK(s.capture(key(SDL_SCANCODE_Z), 0, 0, {}) == Settings::Capture::Ignored);
+    CHECK(s.capture(key(SDL_SCANCODE_ESCAPE), 0, 0, {}) == Settings::Capture::Cancelled);   // Esc siempre cancela
 }
 
 TEST(capture_ignores_mouse) {
@@ -115,4 +128,39 @@ TEST(capture_pad_release_without_press_ignored) {
     Settings s = loaded(kExample);
     // la suelta del botón que abrió la captura (A) no asigna nada
     CHECK(s.capture(pad(SDL_EVENT_GAMEPAD_BUTTON_UP, SDL_GAMEPAD_BUTTON_SOUTH, 5.0), 0, 0, {}) == Settings::Capture::Ignored);
+}
+
+static Settings from_text(const std::string& t) { Ini ini; ini.load_text(t, "mem"); Settings s; s.load(ini); return s; }
+static SDL_Scancode sc(const char* n) { return SDL_GetScancodeFromName(n); }
+
+TEST(default_keys_p1_arrows_qwe_asd) {
+    for (const Settings& s : {from_text(""), loaded(kExample)}) {      // la plantilla no los pisa
+        const PlayerMap& p = s.players[0];
+        CHECK(p.keys[B_UP] == sc("Up") && p.keys[B_DOWN] == sc("Down") && p.keys[B_LEFT] == sc("Left") && p.keys[B_RIGHT] == sc("Right"));
+        CHECK(p.keys[B_HQ] == sc("Q") && p.keys[B_HM] == sc("W") && p.keys[B_HF] == sc("E"));
+        CHECK(p.keys[B_LQ] == sc("A") && p.keys[B_LM] == sc("S") && p.keys[B_LF] == sc("D"));
+    }
+}
+
+TEST(default_keys_p2_do_not_clash_with_p1) {
+    Settings s = from_text("");
+    for (int a = 0; a < B_COUNT; ++a)
+        for (int b = 0; b < B_COUNT; ++b)
+            CHECK(s.players[0].keys[a] != s.players[1].keys[b]);
+}
+
+TEST(device_defaults_and_roundtrip) {
+    CHECK(from_text("").players[0].device == InputDevice::Both);
+    CHECK(from_text("[input.p2]\ndevice = pad\n").players[1].device == InputDevice::Pad);
+    CHECK(from_text("[input.p1]\ndevice = keyboard\n").players[0].device == InputDevice::Keyboard);
+    fs::path p = kt::temp_dir("set_dev") / "game.ini";
+    fs::copy_file(kExample, p);
+    Settings s = loaded(p);
+    s.players[0].device = InputDevice::Keyboard;
+    s.players[1].device = InputDevice::Pad;
+    CHECK(s.save(p.string()));
+    Settings r = loaded(p);
+    CHECK(r.players[0].device == InputDevice::Keyboard && r.players[1].device == InputDevice::Pad);
+    CHECK(r.players[0].uses_keyboard() && !r.players[0].uses_pad());
+    CHECK(!r.players[1].uses_keyboard() && r.players[1].uses_pad());
 }

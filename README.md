@@ -17,12 +17,12 @@ Si quieres llevarlo todo en una sola carpeta (por ejemplo en un pendrive), crea 
 
 | Acción | Jugador 1 | Jugador 2 | Mando |
 |---|---|---|---|
-| Moverse | W A S D | Flechas | Cruceta |
-| Puño rápido / medio / fuerte | U / I / O | Num 4 / 5 / 6 | X / Y / RB |
-| Patada rápida / media / fuerte | J / K / L | Num 1 / 2 / 3 | A / B / RT |
+| Moverse | Flechas | Num 8 / 5 / 4 / 6 | Cruceta o stick |
+| Puño rápido / medio / fuerte | Q / W / E | Insert / Inicio / Re Pág | X / Y / RB |
+| Patada rápida / media / fuerte | A / S / D | Supr / Fin / Av Pág | A / B / RT |
 | Start / Moneda | 1 / 5 | 2 / 6 | Start / Back |
 
-Todo se cambia en el launcher (pestaña **Controles**) o durante la partida con **F10**. Para asignar un control, elige la acción y pulsa la tecla o el botón. **Esc**, o mantener un botón del mando 1 segundo, cancela.
+Cada jugador elige en el launcher (pestaña **Controles**, o **F10** en la partida) si juega con **teclado y mando**, **solo teclado** o **solo mando**, y qué mando usa. Por ejemplo: jugador 1 en teclado y jugador 2 con el mando #1. Para cambiar una tecla o botón, haz clic en la acción y pulsa la tecla o el botón nuevo. **Esc**, o mantener un botón del mando 1 segundo, cancela; **Retroceso** la deja libre.
 
 Teclas durante la partida:
 

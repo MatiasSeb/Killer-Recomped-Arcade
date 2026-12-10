@@ -381,6 +381,12 @@ hecho antes que el 3 porque la prueba online entre dos casas necesita el mismo e
   commit del exe, así que dos versiones distintas se rechazan con un mensaje claro. El exe oficial da `b815a970…` (PNG) / `f881f198…` (WAV), igual que
   `build\ki1.exe --interp`.
 
+**Controles nuevos (antes de v0.1.0):** J1 flechas + Q W E (puños) / A S D (patadas); J2 numérico
+8 5 4 6 + Insert/Inicio/RePág (puños) / Supr/Fin/AvPág (patadas). Cada jugador elige
+`[input.pN] device = both | keyboard | pad` (launcher: "Juega con"). La plantilla ya no fija
+teclas (comentadas), así los valores por defecto salen del código. Retroceso deja libre una
+acción; Supr ahora es asignable.
+
 - [ ] Hito 3: online con código de sala (Cloudflare + STUN + perforación de NAT)
 - [ ] Hito 5: relay, otras revisiones probadas, inglés, firma del exe
 

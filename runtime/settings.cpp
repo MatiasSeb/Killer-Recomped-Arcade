@@ -8,9 +8,12 @@ const char* const kButtonKeys[B_COUNT] = {
     "up", "down", "left", "right", "start", "coin"};
 const uint32_t kButtonBits[B_COUNT] = {
     0x001, 0x002, 0x004, 0x008, 0x010, 0x020, 0x040, 0x080, 0x100, 0x200, 0x400, 0x800};
-const char* const kDefaultKeysP1[B_COUNT] = {"U", "I", "O", "J", "K", "L", "W", "S", "A", "D", "1", "5"};
-const char* const kDefaultKeysP2[B_COUNT] = {"Keypad 4", "Keypad 5", "Keypad 6", "Keypad 1", "Keypad 2",
-                                             "Keypad 3", "Up", "Down", "Left", "Right", "2", "6"};
+// Jugador 1: flechas para moverse, Q W E puños (rápido, medio, fuerte), A S D patadas.
+const char* const kDefaultKeysP1[B_COUNT] = {"Q", "W", "E", "A", "S", "D", "Up", "Down", "Left", "Right", "1", "5"};
+// Jugador 2 (mismo teclado, a la derecha): Insert/Home/PageUp puños, Delete/End/PageDown patadas
+// (la misma forma 3x2 que QWE/ASD) y el teclado numérico 8 5 4 6 para moverse.
+const char* const kDefaultKeysP2[B_COUNT] = {"Insert", "Home", "PageUp", "Delete", "End", "PageDown",
+                                             "Keypad 8", "Keypad 5", "Keypad 4", "Keypad 6", "2", "6"};
 // Mando moderno: puños arriba (X, Y, RB), patadas abajo (A, B, RT). "+eje" = gatillo/eje.
 const char* const kDefaultPad[B_COUNT] = {"x", "y", "rightshoulder", "a", "b", "+righttrigger",
                                           "dpup", "dpdown", "dpleft", "dpright", "start", "back"};
@@ -25,6 +28,13 @@ static PadBinding parse_pad(const std::string& s) {
 static const char* key_section(int p) { return p == 0 ? "input.p1." : "input.p2."; }
 static const char* pad_section(int p) { return p == 0 ? "pad.p1." : "pad.p2."; }
 static const char* default_key(int p, int b) { return p == 0 ? kDefaultKeysP1[b] : kDefaultKeysP2[b]; }
+static const char* const kDeviceNames[] = {"both", "keyboard", "pad"};
+static InputDevice parse_device(const std::string& s) {
+    std::string v = Ini::lower(s);
+    if (v == "keyboard") return InputDevice::Keyboard;
+    if (v == "pad") return InputDevice::Pad;
+    return InputDevice::Both;
+}
 
 void Settings::load(const Ini& ini) {
     volume = std::clamp(ini.num("audio.volume", 100), 0, 400);
@@ -56,6 +66,7 @@ void Settings::load(const Ini& ini) {
             players[p].pad[b] = parse_pad(ini.str(std::string(pad_section(p)) + kButtonKeys[b], kDefaultPad[b]));
         }
         players[p].pad_index = ini.num(p == 0 ? "pad.p1_index" : "pad.p2_index", p);
+        players[p].device = parse_device(ini.str(std::string(key_section(p)) + "device", "both"));
     }
 }
 
@@ -126,6 +137,11 @@ bool Settings::save(const std::string& ini_path) const {
     put_flag("game.free_play", game.free_play, true);
     put_num("pad.p1_index", players[0].pad_index, 0);
     put_num("pad.p2_index", players[1].pad_index, 1);
+    for (int p = 0; p < 2; ++p) {
+        std::string dk = std::string(key_section(p)) + "device";
+        if (parse_device(cur.str(dk, "both")) != players[p].device)
+            kv.push_back({dk, kDeviceNames[(int)players[p].device]});
+    }
     for (int p = 0; p < 2; ++p)
         for (int b = 0; b < B_COUNT; ++b) {
             std::string ks = key_label(p, b), ps = pad_label(p, b);
@@ -155,17 +171,18 @@ Settings::Capture Settings::capture(const SDL_Event& e, int p, int b, const std:
         if (e.key.repeat) return Capture::Ignored;
         cap_button_ = -1;                                // una tecla cierra la captura: nada pendiente del mando
         if (e.key.scancode == SDL_SCANCODE_ESCAPE) return Capture::Cancelled;
-        if (e.key.scancode == SDL_SCANCODE_DELETE || e.key.scancode == SDL_SCANCODE_BACKSPACE) {
+        if (e.key.scancode == SDL_SCANCODE_BACKSPACE) {     // Retroceso deja libre (Supr se puede asignar)
             pl.keys[b] = SDL_SCANCODE_UNKNOWN;
             pl.pad[b] = PadBinding{};
             return Capture::Done;
         }
+        if (!pl.uses_keyboard()) return Capture::Ignored;
         for (int o = 0; o < B_COUNT; ++o)                // una tecla, un botón (dentro del mismo jugador)
             if (o != b && pl.keys[o] == e.key.scancode) pl.keys[o] = SDL_SCANCODE_UNKNOWN;
         pl.keys[b] = e.key.scancode;
         return Capture::Done;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-        if (e.gbutton.button == SDL_GAMEPAD_BUTTON_GUIDE) return Capture::Ignored;
+        if (e.gbutton.button == SDL_GAMEPAD_BUTTON_GUIDE || !pl.uses_pad()) return Capture::Ignored;
         cap_button_ = e.gbutton.button; cap_which_ = e.gbutton.which; cap_t0_ = e.gbutton.timestamp;
         return Capture::Ignored;                         // se decide al soltar: toque asigna, mantener cancela
     case SDL_EVENT_GAMEPAD_BUTTON_UP:
@@ -181,6 +198,7 @@ Settings::Capture Settings::capture(const SDL_Event& e, int p, int b, const std:
     case SDL_EVENT_GAMEPAD_AXIS_MOTION:
         if ((e.gaxis.axis != SDL_GAMEPAD_AXIS_LEFT_TRIGGER && e.gaxis.axis != SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) || e.gaxis.value < 16000)
             return Capture::Ignored;
+        if (!pl.uses_pad()) return Capture::Ignored;
         for (int o = 0; o < B_COUNT; ++o)
             if (o != b && pl.pad[o].is_axis && pl.pad[o].id == e.gaxis.axis) pl.pad[o] = PadBinding{};
         pl.pad[b] = PadBinding{true, e.gaxis.axis};

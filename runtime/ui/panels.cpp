@@ -92,8 +92,8 @@ static std::string pad_name(const Ctx& c, int idx) {
 static bool pressed(const Ctx& c, int p, int b) {
     const PlayerMap& pl = c.s.players[p];
     const bool* ks = SDL_GetKeyboardState(nullptr);
-    if (ks && pl.keys[b] != SDL_SCANCODE_UNKNOWN && ks[pl.keys[b]]) return true;
-    if (pl.pad_index < 0 || pl.pad_index >= (int)c.pads.size() || pl.pad[b].id < 0) return false;
+    if (pl.uses_keyboard() && ks && pl.keys[b] != SDL_SCANCODE_UNKNOWN && ks[pl.keys[b]]) return true;
+    if (!pl.uses_pad() || pl.pad_index < 0 || pl.pad_index >= (int)c.pads.size() || pl.pad[b].id < 0) return false;
     SDL_Gamepad* g = c.pads[pl.pad_index];
     if (pl.pad[b].is_axis) return SDL_GetGamepadAxis(g, (SDL_GamepadAxis)pl.pad[b].id) > 16000;
     return SDL_GetGamepadButton(g, (SDL_GamepadButton)pl.pad[b].id);
@@ -105,15 +105,21 @@ void controls(Ctx& c) {
     ImGui::SameLine();
     if (ImGui::RadioButton(tr(S::Player2), c.player == 1)) { c.player = 1; c.capture_button = -1; }
     const int p = c.player;
+    PlayerMap& pm = s.players[p];
     if (begin_rows("##pad")) {
+        row_label(tr(S::PlayWith));
+        int dev = (int)pm.device;
+        if (choice("##dev", &dev, {S::DevBoth, S::DevKeyboard, S::DevPad})) pm.device = (InputDevice)dev;
         row_label(tr(S::Pad));
-        int& idx = s.players[p].pad_index;
+        ImGui::BeginDisabled(!pm.uses_pad());
+        int& idx = pm.pad_index;
         if (ImGui::BeginCombo("##padsel", pad_name(c, idx).c_str())) {
             int count = std::max<int>(2, (int)c.pads.size());
             for (int i = -1; i < count; ++i)
                 if (ImGui::Selectable(pad_name(c, i).c_str(), i == idx)) idx = i;
             ImGui::EndCombo();
         }
+        ImGui::EndDisabled();
         end_rows();
     }
     if (ImGui::BeginTable("##btns", 3, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
@@ -134,9 +140,9 @@ void controls(Ctx& c) {
             ImGui::PopStyleColor();
             ImGui::TableNextColumn();
             if (cap) ImGui::TextColored(ui::kCapture, "%s", tr(S::PressKey));
-            else ImGui::TextColored(ui::kValue, "%s", s.key_label(p, b).c_str());
+            else ImGui::TextColored(pm.uses_keyboard() ? ui::kValue : ui::kHelp, "%s", pm.uses_keyboard() ? s.key_label(p, b).c_str() : "-");
             ImGui::TableNextColumn();
-            if (!cap) ImGui::TextColored(ui::kValue, "%s", s.pad_label(p, b).c_str());
+            if (!cap) ImGui::TextColored(pm.uses_pad() ? ui::kValue : ui::kHelp, "%s", pm.uses_pad() ? s.pad_label(p, b).c_str() : "-");
             ImGui::PopID();
         }
         ImGui::EndTable();

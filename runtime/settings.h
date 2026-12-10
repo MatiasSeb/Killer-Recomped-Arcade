@@ -19,10 +19,16 @@ extern const char* const kDefaultPad[B_COUNT];
 
 struct PadBinding { bool is_axis = false; int id = -1; };
 
+// Con qué juega cada jugador ([input.pN] device = both | keyboard | pad).
+enum class InputDevice { Both, Keyboard, Pad };
+
 struct PlayerMap {
     SDL_Scancode keys[B_COUNT];
     PadBinding pad[B_COUNT];
     int pad_index = -1;
+    InputDevice device = InputDevice::Both;
+    bool uses_keyboard() const { return device != InputDevice::Pad; }
+    bool uses_pad() const { return device != InputDevice::Keyboard; }
 };
 
 // DIP switches del juego (sección [game]).

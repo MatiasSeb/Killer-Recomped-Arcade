@@ -6,9 +6,9 @@
     X(Volume, "Volumen") X(NoAudio, "(sin audio)") \
     X(Fullscreen, "Pantalla completa") X(Filter, "Filtro") X(FilterSmooth, "suave") X(FilterSharp, "nítido") \
     X(IntScale, "Escalado entero") X(Scanlines, "Scanlines") X(ScanNone, "no") X(ScanSoft, "suaves") X(ScanStrong, "fuertes") \
-    X(Player1, "Jugador 1") X(Player2, "Jugador 2") X(Pad, "Mando") X(PadNone, "ninguno") X(PadDisconnected, "sin conectar") \
+    X(Player1, "Jugador 1") X(Player2, "Jugador 2") X(Pad, "Mando") X(PlayWith, "Juega con") X(DevBoth, "teclado y mando") X(DevKeyboard, "solo teclado") X(DevPad, "solo mando") X(PadNone, "ninguno") X(PadDisconnected, "sin conectar") \
     X(Keyboard, "Teclado") X(PressKey, "pulsa tecla o botón") X(ResetControls, "Controles por defecto") \
-    X(ControlsReset, "Controles por defecto puestos") X(CaptureHelp, "Esc o mantener un botón del mando 1 s: cancela · Supr lo deja libre") \
+    X(ControlsReset, "Controles por defecto puestos") X(CaptureHelp, "Esc o mantener un botón del mando 1 s: cancela · Retroceso lo deja libre") \
     X(BtnHQ, "Puño rápido") X(BtnHM, "Puño medio") X(BtnHF, "Puño fuerte") \
     X(BtnLQ, "Patada rápida") X(BtnLM, "Patada media") X(BtnLF, "Patada fuerte") \
     X(BtnUp, "Arriba") X(BtnDown, "Abajo") X(BtnLeft, "Izquierda") X(BtnRight, "Derecha") \

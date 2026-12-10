@@ -298,8 +298,8 @@ bool Host::init(const Ini& ini, const Options& o, std::string* err, SDL_Window* 
 // ------------------------------------------------------------------ entrada
 uint32_t Host::poll_player(int p) {
     uint32_t v = 0xFFFFFFFFu;    // activo bajo
-    const bool* ks = opt.headless ? nullptr : SDL_GetKeyboardState(nullptr);
-    SDL_Gamepad* gp = (set_.players[p].pad_index >= 0 && set_.players[p].pad_index < (int)pads_.size()) ? pads_[set_.players[p].pad_index] : nullptr;
+    const bool* ks = (opt.headless || !set_.players[p].uses_keyboard()) ? nullptr : SDL_GetKeyboardState(nullptr);
+    SDL_Gamepad* gp = !set_.players[p].uses_pad() ? nullptr : (set_.players[p].pad_index >= 0 && set_.players[p].pad_index < (int)pads_.size()) ? pads_[set_.players[p].pad_index] : nullptr;
     bool st_up = false, st_down = false, st_left = false, st_right = false;
     if (gp) {
         int x = SDL_GetGamepadAxis(gp, SDL_GAMEPAD_AXIS_LEFTX), y = SDL_GetGamepadAxis(gp, SDL_GAMEPAD_AXIS_LEFTY);
