@@ -60,7 +60,9 @@ uint64_t hash_snapshot(const Machine::Snapshot& s) {
     mix(s.dcs.data(), s.dcs.size());
     return h;
 }
-}
+}  // namespace
+
+int net_protocol_version() { return kVersion; }
 
 // ================================================================== transporte UDP
 class NetLink {
@@ -235,7 +237,7 @@ bool NetSession::start(const NetConfig& cfg, uint64_t build_hash, uint32_t* dsw,
                 if (p.build != build_hash) {
                     r.type = PK_REJECT;
                     link_->send(r, kHeader);
-                    *err = "el rival usa un build o un juego distinto (otra versión del exe o del programa)";
+                    *err = "el rival usa otra versión del exe o datos del juego distintos (los dos deben usar la misma versión de Releases)";
                     return false;
                 }
                 r.type = PK_HELLO_ACK; r.build = build_hash; r.dsw = *dsw; r.delay = (uint32_t)cfg_.delay;

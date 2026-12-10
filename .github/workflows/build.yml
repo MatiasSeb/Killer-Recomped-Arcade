@@ -1,0 +1,84 @@
+# Compila el ki1.exe oficial (solo intérprete: nunca lleva nada derivado de la ROM).
+# En cada etiqueta v* lo publica en Releases.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  LLVM_MINGW: '20260616'     # mismo compilador que el desarrollo (clang 22.1.8)
+  NINJA: 'v1.13.2'
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain (llvm-mingw + ninja)
+        run: |
+          $t = "$env:RUNNER_TEMP\tc"
+          New-Item -ItemType Directory -Force $t | Out-Null
+          Invoke-WebRequest "https://github.com/mstorsjo/llvm-mingw/releases/download/$env:LLVM_MINGW/llvm-mingw-$env:LLVM_MINGW-ucrt-x86_64.zip" -OutFile "$t\llvm.zip"
+          Expand-Archive "$t\llvm.zip" $t
+          Invoke-WebRequest "https://github.com/ninja-build/ninja/releases/download/$env:NINJA/ninja-win.zip" -OutFile "$t\ninja.zip"
+          Expand-Archive "$t\ninja.zip" "$t\ninja"
+          "$t\llvm-mingw-$env:LLVM_MINGW-ucrt-x86_64\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          "$t\ninja" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+      - name: Configurar
+        run: |
+          $commit = "${{ github.sha }}".Substring(0, 7)
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ `
+            -DKI_FETCH_SDL3=ON -DKI_USE_GENERATED=OFF -DKI1_COMMIT=$commit
+
+      - name: Compilar
+        run: cmake --build build
+
+      - name: Pruebas (las que necesitan volcados se saltan)
+        run: .\build\ki_tests.exe
+
+      - name: Versión
+        id: ver
+        run: |
+          $m = Select-String -Path CMakeLists.txt -Pattern 'project\(ki1_recomp VERSION ([0-9.]+)'
+          $v = $m.Matches[0].Groups[1].Value
+          "version=$v" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -ne "v$v") {
+            throw "La etiqueta ${{ github.ref_name }} no coincide con la versión de CMakeLists.txt (v$v)"
+          }
+
+      - name: Empaquetar
+        run: |
+          $name = "KI1Recomp-${{ steps.ver.outputs.version }}-windows-x64"
+          $d = "dist\$name"
+          New-Item -ItemType Directory -Force $d | Out-Null
+          Copy-Item build\ki1.exe, build\ki_tool.exe, README.md, LICENSE, config\game.example.ini $d
+          Copy-Item -Recurse LICENSES $d
+          Compress-Archive -Path "$d\*" -DestinationPath "dist\$name.zip"
+          (Get-FileHash "dist\$name.zip" -Algorithm SHA256).Hash.ToLower() + "  $name.zip" | Out-File -Encoding ascii "dist\$name.zip.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KI1Recomp-${{ steps.ver.outputs.version }}-windows-x64
+          path: dist/*.zip*
+
+      - name: Publicar Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" dist\*.zip dist\*.zip.sha256 `
+            --title "Killer Instinct recomp ${{ github.ref_name }}" `
+            --notes "Descarga el zip, descomprímelo y abre ki1.exe. Necesitas tus propios volcados del juego (no se incluyen). Ver README."

@@ -1,24 +1,74 @@
-# ki1-recomp
+# Killer Instinct (arcade) — recomp para Windows
 
-Recompilación estática (híbrida) del **Killer Instinct de arcade (1994)** para Windows:
-teclado y mando, 1vs1 local, sonido de la placa DCS emulado y online 1vs1 con rollback (`--host` / `--join <ip>`). Necesitas tus propios volcados (ROM U98, ROMs de
-sonido U10-U36 e imagen del disco duro).
+Recompilación del **Killer Instinct de arcade (1994)** para Windows. Se juega con teclado o mando, 1 vs 1 en el mismo PC u online con rollback, con el sonido de la placa (DCS) emulado.
+
+> **No incluye el juego.** Necesitas tus propios volcados: el set de MAME `kinst` (`kinst.zip` + `kinst.chd`) o los volcados de tu placa (ROM U98, ROMs de sonido U10–U13 y U33–U36, e imagen del disco duro). Aquí no se dan enlaces.
+
+## Empezar a jugar
+
+1. Descarga el último `KI1Recomp-…-windows-x64.zip` desde **[Releases](https://github.com/MatiasSeb/Killer-Recomped-Arcade/releases)** y descomprímelo en cualquier carpeta.
+2. Abre `ki1.exe`. Windows puede mostrar *"Windows protegió su PC"* porque el exe no está firmado: pulsa **Más información → Ejecutar de todas formas**.
+3. El asistente te pide dónde están tus archivos. Puedes elegir una carpeta o arrastrar los archivos a la ventana. Cada pieza se reconoce por su contenido, así que da igual cómo se llamen. Se copian una sola vez a `%LOCALAPPDATA%\KI1Recomp` y los originales no se tocan.
+4. Revisa los controles y pulsa **Jugar**.
+
+Si quieres llevarlo todo en una sola carpeta (por ejemplo en un pendrive), crea un archivo vacío `portable.txt` junto a `ki1.exe`. Los datos se guardarán en `data\`, al lado del exe.
+
+## Controles por defecto
+
+| Acción | Jugador 1 | Jugador 2 | Mando |
+|---|---|---|---|
+| Moverse | W A S D | Flechas | Cruceta |
+| Puño rápido / medio / fuerte | U / I / O | Num 4 / 5 / 6 | X / Y / RB |
+| Patada rápida / media / fuerte | J / K / L | Num 1 / 2 / 3 | A / B / RT |
+| Start / Moneda | 1 / 5 | 2 / 6 | Start / Back |
+
+Todo se cambia en el launcher (pestaña **Controles**) o durante la partida con **F10**. Para asignar un control, elige la acción y pulsa la tecla o el botón. **Esc**, o mantener un botón del mando 1 segundo, cancela.
+
+Teclas durante la partida:
+
+| Tecla | Acción |
+|---|---|
+| F10 | Ajustes |
+| F11 | Pantalla completa |
+| F12 | Captura de pantalla |
+| F5 / F9 | Guardar / cargar estado |
+| F7 | Cambiar ranura |
+| F3 | Reiniciar |
+| F1 | Interruptor de test de la placa |
+| Esc | Salir (al launcher si lo abriste desde ahí) |
+
+## Online
+
+Por ahora se juega con la IP del otro jugador. El anfitrión necesita el puerto UDP 7845 abierto o redirigido.
+
+```powershell
+.\ki1.exe --host            # jugador 1
+.\ki1.exe --join 1.2.3.4    # jugador 2
+```
+
+Los dos deben usar **la misma versión** del exe y los mismos datos del juego. Si no, la conexión se rechaza y el mensaje dice qué no coincide. Jugar con un **código de sala**, sin IP ni puertos, llegará en una próxima versión.
+
+El launcher avisa cuando hay una versión nueva en Releases. Para eso solo consulta la API pública de GitHub, sin enviar ningún dato tuyo. El aviso se apaga en **Acerca de**.
+
+## Problemas comunes
+
+- **Una pieza dice "falta" en la pestaña Archivos:** te falta esa pieza del juego. Agrega el archivo que la contiene.
+- **El juego va lento:** el exe de Releases usa el intérprete (no puede llevar código derivado del juego). Cualquier PC de los últimos 10 años lo mueve a 60 fps. Si no, prueba con la pantalla completa apagada y el filtro en "nítido".
+- **El mando no responde:** conéctalo antes de abrir el juego y elígelo en **Controles → Mando**.
+
+## Desarrollo
+
+Todo el trabajo técnico (el hardware, cómo funciona la recompilación, los hallazgos y las fases) está en **[KI1_RECOMP.md](KI1_RECOMP.md)**.
+
+Para compilar hace falta CMake, Ninja y clang (llvm-mingw). SDL3 se usa el del toolchain si está, o se compila desde la fuente con `-DKI_FETCH_SDL3=ON`.
 
 ```powershell
 .\tools\pipeline.ps1 all     # compilar, verificar, capturar jugando, recompilar
 .\tools\pipeline.ps1 play
 ```
 
-**Para jugar:** abre `ki1.exe` y sigue el asistente: le indicas dónde están tus archivos (el set de
-MAME `kinst.zip` + `kinst.chd`, o los volcados de tu placa) y los prepara una sola vez.
+El código recompilado (`generated/`) sale de tu propia ROM y nunca se sube al repositorio ni a Releases. El exe oficial se compila con `-DKI_USE_GENERATED=OFF`. Las versiones se publican al crear una etiqueta `vX.Y.Z` que coincida con la versión de `CMakeLists.txt` ([.github/workflows/build.yml](.github/workflows/build.yml)).
 
-Desde la línea de comandos:
+## Licencia
 
-```powershell
-.\build\ki_tool.exe import <carpetas, zips o .chd> --data "$env:LOCALAPPDATA\KI1Recomp"
-.\build\ki1.exe --data "$env:LOCALAPPDATA\KI1Recomp"
-```
-
-Cada pieza se reconoce por su contenido (no por el nombre) y se copia; tus archivos no se tocan.
-
-Todo el desarrollo, el hardware, los hallazgos y las fases están en **[KI1_RECOMP.md](KI1_RECOMP.md)**.
+El código de este proyecto es MIT ([LICENSE](LICENSE)). Las bibliotecas de terceros tienen sus propias licencias, en [LICENSES/](LICENSES/). Killer Instinct es una marca de Nintendo; este proyecto no está afiliado a Nintendo ni a Rare.

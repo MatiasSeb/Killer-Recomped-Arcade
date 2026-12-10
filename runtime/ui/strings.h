@@ -39,7 +39,7 @@
     X(SavesDeleted, "Partidas guardadas borradas") X(NothingNew, "No encontré piezas nuevas") \
     X(Version, "Versión") \
     X(AboutText, "Recompilación de Killer Instinct (arcade, 1994). Cada jugador pone los archivos de su placa o de MAME.") \
-    X(Licenses, "Licencias") X(Monitor, "Monitor") X(ReadyTryControls, "Listo. Prueba tus controles") X(TryControls, "Pulsa un botón o tecla para probarlo: su fila se ilumina.") X(Finishing, "Terminando…") X(Quit, "Salir")
+    X(Licenses, "Licencias") X(Protocol, "protocolo online") X(ProjectPage, "Página del proyecto") X(CheckUpdates, "Buscar actualizaciones al abrir") X(UpdateAvailable, "Hay una versión nueva:") X(Download, "Descargar") X(Monitor, "Monitor") X(ReadyTryControls, "Listo. Prueba tus controles") X(TryControls, "Pulsa un botón o tecla para probarlo: su fila se ilumina.") X(Finishing, "Terminando…") X(Quit, "Salir")
 
 enum class S {
 #define KI_UI_ENUM(id, text) id,

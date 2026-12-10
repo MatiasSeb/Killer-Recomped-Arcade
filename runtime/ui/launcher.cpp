@@ -3,6 +3,7 @@
 #include "ui/panels.h"
 #include "ui/strings.h"
 #include "ui/theme.h"
+#include "ui/update_check.h"
 #include "content/fsutil.h"
 #include "content/known.h"
 #include "imgui.h"
@@ -14,6 +15,13 @@
 #ifndef KI1_VERSION
 #define KI1_VERSION "dev"
 #endif
+#ifndef KI1_COMMIT
+#define KI1_COMMIT "local"
+#endif
+#ifndef KI1_REPO
+#define KI1_REPO "MatiasSeb/Killer-Recomped-Arcade"
+#endif
+int net_protocol_version();
 
 namespace fs = std::filesystem;
 
@@ -36,6 +44,7 @@ struct Launcher::Impl {
     Library lib;
     bool have_lib = false;
     ImportJob job;
+    UpdateCheck upd;
     std::vector<fs::path> inputs;
     bool scanned = false, install_after_scan = false;
     enum class Pending { None, Scanning, Installing } pending = Pending::None;
@@ -284,7 +293,10 @@ struct Launcher::Impl {
     void draw_about() {
         ImGui::PushTextWrapPos(0);
         ImGui::TextColored(ui::kTitle, "%s", tr(S::AppTitle));
-        ImGui::Text("%s %s", tr(S::Version), KI1_VERSION);
+        ImGui::Text("%s %s (%s) · %s %d", tr(S::Version), KI1_VERSION, KI1_COMMIT, tr(S::Protocol), net_protocol_version());
+        if (ImGui::Button(tr(S::ProjectPage))) SDL_OpenURL("https://github.com/" KI1_REPO);
+        ImGui::SameLine();
+        ImGui::Checkbox(tr(S::CheckUpdates), &set.check_updates);
         ImGui::Spacing();
         ImGui::TextUnformatted(tr(S::AboutText));
         ImGui::Spacing();
@@ -332,6 +344,11 @@ struct Launcher::Impl {
         ImGui::SameLine();
         ImGui::TextColored(ui::kHelp, "%s", KI1_VERSION);
         if (closing) { ImGui::SameLine(); ImGui::TextColored(ui::kTitle, "%s", tr(S::Finishing)); }
+        if (auto n = upd.newer(KI1_VERSION)) {                 // aviso de versión nueva (solo enlace)
+            ImGui::TextColored(ui::kToast, "%s %s", tr(S::UpdateAvailable), n->tag.c_str());
+            ImGui::SameLine();
+            if (ImGui::SmallButton(tr(S::Download))) SDL_OpenURL(n->url.c_str());
+        }
         ImGui::Separator();
         if (screen == Main) draw_main(); else draw_wizard();
         if (!error_popup.empty()) ImGui::OpenPopup("##err");
@@ -427,6 +444,10 @@ Launcher::Launcher(SDL_Window* win, SDL_Renderer* ren, fs::path data_dir) : d_(s
     d_->reload_library();
     d_->screen = decide_start(data_) == StartScreen::Main ? Main : WizWelcome;
     d_->reload_settings();
+    if (const char* f = getenv("KI_UPDATE_FAKE"))           // pruebas: simular una versión publicada
+        d_->upd.fake(f, std::string("https://github.com/" KI1_REPO "/releases/tag/") + f);
+    else if (d_->set.check_updates && !getenv("KI_LAUNCHER_SHOT"))
+        d_->upd.start(KI1_REPO);
     panels::apply_display(win, d_->set);
     if (d_->set.fullscreen) SDL_SetWindowFullscreen(win, true);
 }

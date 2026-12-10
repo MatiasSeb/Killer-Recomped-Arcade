@@ -1,6 +1,16 @@
 cmake_minimum_required(VERSION 3.20)
 project(ki1_recomp VERSION 0.1.0 LANGUAGES C CXX)
 
+# Identidad de la build: versión (arriba), commit y repositorio (Acerca de y aviso de actualización).
+set(KI1_REPO "MatiasSeb/Killer-Recomped-Arcade" CACHE STRING "repositorio de GitHub (dueño/nombre)")
+if(NOT KI1_COMMIT)
+  execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+                  OUTPUT_VARIABLE KI1_COMMIT_AUTO OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+  if(NOT KI1_COMMIT_AUTO)
+    set(KI1_COMMIT_AUTO "local")
+  endif()
+endif()
+
 # Recomp de Killer Instinct (arcade, 1994). Ver KI1_RECOMP.md.
 #
 #   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -81,8 +91,11 @@ target_compile_options(ki_tool PRIVATE ${KI_WARN})
 # ---------------------------------------------------------------- pruebas
 enable_testing()
 file(GLOB KI_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tests/*.cpp")
-add_executable(ki_tests ${KI_TEST_SOURCES} runtime/disk.cpp runtime/settings.cpp runtime/ui/strings.cpp runtime/ui/launcher_core.cpp)
-target_link_libraries(ki_tests PRIVATE ki_content ki_embed SDL3::SDL3)
+add_executable(ki_tests ${KI_TEST_SOURCES} runtime/disk.cpp runtime/settings.cpp runtime/ui/strings.cpp runtime/ui/launcher_core.cpp runtime/ui/update_check.cpp)
+target_link_libraries(ki_tests PRIVATE ki_content ki_embed SDL3::SDL3 nlohmann_json::nlohmann_json)
+if(WIN32)
+  target_link_libraries(ki_tests PRIVATE winhttp)
+endif()
 target_compile_definitions(ki_tests PRIVATE KI_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 target_include_directories(ki_tests PRIVATE runtime tests)
 target_compile_options(ki_tests PRIVATE ${KI_WARN})
@@ -92,7 +105,23 @@ add_executable(ki_recomp recompiler/ki_recomp.cpp)
 target_compile_options(ki_recomp PRIVATE ${KI_WARN})
 
 # ---------------------------------------------------------------- juego
-find_package(SDL3 REQUIRED CONFIG)
+# SDL3: el del toolchain si existe; si no (o con KI_FETCH_SDL3=ON, como en el CI) se compila
+# SDL 3.4.10 desde la fuente, estático, para que el exe oficial sea reproducible.
+option(KI_FETCH_SDL3 "compilar SDL3 desde la fuente en vez de usar el del toolchain" OFF)
+if(NOT KI_FETCH_SDL3)
+  find_package(SDL3 CONFIG QUIET)
+endif()
+if(NOT TARGET SDL3::SDL3)
+  message(STATUS "SDL3: compilando release-3.4.10 desde la fuente")
+  set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+  set(SDL_STATIC ON CACHE BOOL "" FORCE)
+  set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+  set(SDL_TESTS OFF CACHE BOOL "" FORCE)
+  set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+  set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
+  FetchContent_Declare(SDL3 GIT_REPOSITORY https://github.com/libsdl-org/SDL.git GIT_TAG release-3.4.10 GIT_SHALLOW TRUE)
+  FetchContent_MakeAvailable(SDL3)
+endif()
 
 add_library(ki_imgui STATIC
   ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp ${imgui_SOURCE_DIR}/imgui_tables.cpp
@@ -102,8 +131,10 @@ target_include_directories(ki_imgui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DI
 target_link_libraries(ki_imgui PUBLIC SDL3::SDL3)
 target_compile_options(ki_imgui PRIVATE -w)
 
+# KI_USE_GENERATED=OFF: build oficial (Releases), nunca lleva código derivado de la ROM.
+option(KI_USE_GENERATED "usar generated/ si existe" ON)
 file(GLOB KI_GENERATED CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/generated/ki1_rec_*.cpp")
-if(KI_GENERATED)
+if(KI_GENERATED AND KI_USE_GENERATED)
   message(STATUS "ki1: usando ${CMAKE_SOURCE_DIR}/generated (código recompilado)")
   set(KI_REC_SOURCES ${KI_GENERATED})
 else()
@@ -124,6 +155,7 @@ add_executable(ki1
   runtime/ui/panels.cpp
   runtime/ui/launcher.cpp
   runtime/ui/launcher_core.cpp
+  runtime/ui/update_check.cpp
   runtime/machine.cpp
   runtime/cpu_interp.cpp
   runtime/ide.cpp
@@ -132,10 +164,15 @@ add_executable(ki1
   runtime/netplay.cpp)
 target_include_directories(ki1 PRIVATE runtime common)
 target_compile_options(ki1 PRIVATE ${KI_WARN})
-target_compile_definitions(ki1 PRIVATE KI1_VERSION="${PROJECT_VERSION}")
-target_link_libraries(ki1 PRIVATE ki_generated ki_content ki_embed ki_imgui SDL3::SDL3)
+if(KI1_COMMIT)
+  set(KI1_COMMIT_USED "${KI1_COMMIT}")
+else()
+  set(KI1_COMMIT_USED "${KI1_COMMIT_AUTO}")
+endif()
+target_compile_definitions(ki1 PRIVATE KI1_VERSION="${PROJECT_VERSION}" KI1_COMMIT="${KI1_COMMIT_USED}" KI1_REPO="${KI1_REPO}")
+target_link_libraries(ki1 PRIVATE ki_generated ki_content ki_embed ki_imgui SDL3::SDL3 nlohmann_json::nlohmann_json)
 if(WIN32)
-  target_link_libraries(ki1 PRIVATE ws2_32)
+  target_link_libraries(ki1 PRIVATE ws2_32 winhttp)
 endif()
 if(MINGW)
   target_link_options(ki1 PRIVATE -static)

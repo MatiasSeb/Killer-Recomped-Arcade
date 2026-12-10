@@ -17,6 +17,18 @@
 #include <string>
 #include <vector>
 
+// Versión del protocolo online (dos exe con distinta versión no se conectan).
+int net_protocol_version();
+
+// Huella de la partida online: contenido (ROM + disco + código recompilado) más la versión y el
+// commit del exe. Dos versiones distintas pueden simular distinto, así que no se conectan.
+inline uint64_t net_build_id(uint64_t content, const char* version, const char* commit) {
+    uint64_t h = content ^ 0xcbf29ce484222325ull;
+    for (const char* s : {version, "|", commit})
+        for (; *s; ++s) { h ^= (uint8_t)*s; h *= 0x100000001b3ull; }
+    return h;
+}
+
 struct NetHooks {
     std::function<uint32_t(int which, uint64_t frame)> local_input; // puerto (activo bajo) del jugador local para ese frame; which=1 sólo en prueba local
     std::function<bool()> pump_events;                // procesa eventos de ventana; false = salir

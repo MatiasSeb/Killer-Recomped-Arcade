@@ -26,3 +26,4 @@ game.ini
 # Carpeta de datos del modo portátil
 data/
 portable.txt
+build-ci/

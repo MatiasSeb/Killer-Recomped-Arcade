@@ -659,7 +659,7 @@ bool Host::start_net(std::string* err) {
     opt.net.local_test = opt.net_mode == 3;
     opt.net.host = opt.net_mode != 2;
     fprintf(stderr, "[net] calculando la huella de ROM + disco + build...\n");
-    uint64_t build = opt.net.local_test ? 0 : machine.content_hash();
+    uint64_t build = opt.net.local_test ? 0 : net_build_id(machine.content_hash(), KI1_VERSION, KI1_COMMIT);
     std::vector<uint8_t> opdata = machine.operator_blob();
     if (!net_.start(opt.net, build, &dsw, &opdata, std::move(h), err)) return false;
     machine.set_dsw(dsw);                          // el invitado usa los DIPs del anfitrión

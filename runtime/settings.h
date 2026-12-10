@@ -39,6 +39,7 @@ struct Settings {
     int scale = 3;                      // tamaño inicial de la ventana
     int display = 0;                    // monitor (0 = principal; posición en SDL_GetDisplays)
     int deadzone = 12000;
+    bool check_updates = true;          // [launcher] avisar si hay versión nueva en GitHub
     GameDips game;
     PlayerMap players[2];
 

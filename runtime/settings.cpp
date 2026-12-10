@@ -37,6 +37,7 @@ void Settings::load(const Ini& ini) {
     scale = std::clamp(ini.num("video.scale", 3), 1, 8);
     display = std::max(0, ini.num("video.display", 0));
     deadzone = ini.num("pad.deadzone", 12000);
+    check_updates = ini.flag("launcher.check_updates", true);
 
     game.blood_level = std::clamp(ini.num("game.blood_level", 3), 0, 3);
     game.blood_white = Ini::lower(ini.str("game.blood_color", "red")) == "white";
@@ -115,6 +116,7 @@ bool Settings::save(const std::string& ini_path) const {
     put_flag("video.integer_scale", integer_scale, true);
     put_num("video.scanlines", scanlines, 0);
     put_num("video.display", display, 0);
+    put_flag("launcher.check_updates", check_updates, true);
     put_num("game.blood_level", game.blood_level, 3);
     if ((Ini::lower(cur.str("game.blood_color", "red")) == "white") != game.blood_white)
         kv.push_back({"game.blood_color", game.blood_white ? "white" : "red"});

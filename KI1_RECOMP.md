@@ -357,8 +357,31 @@ versiones en GitHub Releases. Cinco hitos:
 .\tools\pipeline.ps1 ui
 ```
 
+**Hito 4: publicación ✅** (plan: `docs/superpowers/plans/2026-12-10-launcher-hito4-publicacion.md`;
+hecho antes que el 3 porque la prueba online entre dos casas necesita el mismo exe en ambas)
+
+- Repositorio: https://github.com/MatiasSeb/Killer-Recomped-Arcade (MIT; nunca volcados, disco,
+  `generated/` ni capturas, ver `.gitignore`).
+- `.github/workflows/build.yml`: en cada push compila con llvm-mingw `20260616` (el mismo clang
+  22.1.8 del desarrollo), SDL 3.4.10 desde la fuente (`-DKI_FETCH_SDL3=ON`) y **sin código
+  generado** (`-DKI_USE_GENERATED=OFF`), corre `ki_tests` (sin volcados: 33 ok, 28 saltadas) y
+  arma `KI1Recomp-<versión>-windows-x64.zip` (+ `.sha256`). En una etiqueta `v<versión>` (debe
+  coincidir con `project(VERSION)`) crea la Release.
+- El exe oficial solo usa DLL de Windows (UCRT incluido desde Windows 10). Pesa 7,4 MB.
+- Acerca de muestra versión, commit y protocolo online; botón a la página del proyecto.
+- Aviso de actualización: WinHTTP a `api.github.com/repos/<repo>/releases/latest` en un hilo
+  (User-Agent `KI1Recomp`, 5 s, máx. 1 MB, solo enlaces `https://github.com/`), nunca descarga
+  nada. Se apaga con `[launcher] check_updates = 0` o la casilla de Acerca de. Pruebas:
+  `compare_versions`, `is_newer`, `parse_latest_release`; `KI_UPDATE_FAKE=v0.2.0` para la captura.
+- **Intérprete vs recompilado no dan la misma imagen** en el smoke (frame 2750): el recompilado
+  cobra los ciclos por bloque al entrar y el intérprete por instrucción, así que los eventos caen
+  en otros puntos. Ambos son deterministas por separado. Consecuencia para el online: solo juegan
+  juntos exe idénticos; el oficial de Releases es la referencia. La huella online es
+  `net_build_id(contenido, versión, commit)`: ROM + disco + funciones recompiladas + versión y
+  commit del exe, así que dos versiones distintas se rechazan con un mensaje claro. El exe oficial da `b815a970…` (PNG) / `f881f198…` (WAV), igual que
+  `build\ki1.exe --interp`.
+
 - [ ] Hito 3: online con código de sala (Cloudflare + STUN + perforación de NAT)
-- [ ] Hito 4: GitHub Actions + Releases + aviso de actualización
 - [ ] Hito 5: relay, otras revisiones probadas, inglés, firma del exe
 
 ### Fase 7: Killer Instinct 2
