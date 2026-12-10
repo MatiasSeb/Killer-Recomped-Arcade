@@ -178,3 +178,30 @@ endif()
 if(MINGW)
   target_link_options(ki1 PRIVATE -static)
 endif()
+
+# PGO (clang): KI_PGO_GENERATE=ON compila un ki1 que registra qué código se usa; con ese registro
+# (tools/pipeline.ps1 pgo -> pgo/ki1.profdata) el compilador ordena y alinea mejor el intérprete.
+# El perfil solo guarda contadores de nuestras funciones: nada del juego.
+option(KI_PGO_GENERATE "compilar ki1 con instrumentación para PGO" OFF)
+set(KI_PGO_PROFILE "${CMAKE_SOURCE_DIR}/pgo/ki1.profdata" CACHE FILEPATH "perfil de PGO para ki1 (vacío = sin PGO)")
+if(KI_PGO_GENERATE)
+  target_compile_options(ki1 PRIVATE -fprofile-instr-generate)
+  target_link_options(ki1 PRIVATE -fprofile-instr-generate)
+elseif(KI_PGO_PROFILE AND EXISTS "${KI_PGO_PROFILE}" AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  target_compile_options(ki1 PRIVATE "-fprofile-instr-use=${KI_PGO_PROFILE}" -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date -Wno-backend-plugin)
+  message(STATUS "ki1: PGO con ${KI_PGO_PROFILE}")
+endif()
+
+# LTO: el intérprete (cpu_interp.cpp) llama al bus de machine.cpp en cada acceso a memoria; con
+# LTO esas llamadas se pueden alinear entre archivos.
+option(KI_LTO "optimización en el enlace (LTO) para ki1" ON)
+if(KI_LTO AND CMAKE_BUILD_TYPE STREQUAL "Release")
+  include(CheckIPOSupported)
+  check_ipo_supported(RESULT KI_IPO_OK OUTPUT KI_IPO_MSG LANGUAGES CXX)
+  if(KI_IPO_OK)
+    set_property(TARGET ki1 PROPERTY INTERPROCEDURAL_OPTIMIZATION TRUE)
+    message(STATUS "ki1: LTO activado")
+  else()
+    message(STATUS "ki1: LTO no disponible: ${KI_IPO_MSG}")
+  endif()
+endif()

@@ -16,6 +16,10 @@ saves/
 build/
 *.exe
 *.log
+*.profraw
+build-pgo/
+build-pgo2/
+build-nopgo/
 
 # Configuración local (la plantilla está en config/game.example.ini)
 game.ini

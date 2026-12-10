@@ -9,6 +9,7 @@
 #   .\tools\pipeline.ps1 net         prueba del online: rollback forzado y dos procesos por UDP
 #   .\tools\pipeline.ps1 import      importa los volcados a build\testdata y corre ki_tests (zip, CHD, biblioteca)
 #   .\tools\pipeline.ps1 ui          capturas del launcher y del F10 a saves\ui, y dos partidas seguidas en un proceso
+#   .\tools\pipeline.ps1 pgo         regenera pgo\ki1.profdata (perfil del intérprete para el exe oficial)
 #   .\tools\pipeline.ps1 all         build + import + verify + capture + recompile
 param([Parameter(Position = 0)][string]$Step = "all")
 
@@ -172,6 +173,27 @@ function Step-Net {
     } finally { Pop-Location }
 }
 
+function Step-Pgo {
+    # Exe sin código generado (como el de Releases) con instrumentación; se juega la pelea del smoke,
+    # el attract y la prueba de rollback, y se funden los contadores en pgo\ki1.profdata.
+    Use-Toolchain
+    $b = "$Root\build-pgo"
+    if (Test-Path $b) { Remove-Item -Recurse -Force $b }
+    Invoke-Checked "cmake" @("-S", $Root, "-B", $b, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DKI_USE_GENERATED=OFF", "-DKI_PGO_GENERATE=ON")
+    Invoke-Checked "cmake" @("--build", $b, "--target", "ki1")
+    $env:LLVM_PROFILE_FILE = "$b\prof-%p.profraw"
+    Push-Location $Root
+    try {
+        Invoke-Checked "$b\ki1.exe" @("--headless", "--input-script", "tests\vs_smoke.txt", "--frames", "2750")
+        Invoke-Checked "$b\ki1.exe" @("--headless", "--frames", "6000")
+        Invoke-Checked "$b\ki1.exe" @("--headless", "--rollback-test", "6", "--input-script", "tests\vs_smoke.txt", "--frames", "2000")
+    } finally { Pop-Location; Remove-Item Env:LLVM_PROFILE_FILE }
+    New-Item -ItemType Directory -Force "$Root\pgo" | Out-Null
+    $raw = (Get-ChildItem "$b\*.profraw").FullName
+    Invoke-Checked "llvm-profdata" (@("merge", "-o", "$Root\pgo\ki1.profdata") + $raw)
+    Write-Host "OK: pgo\ki1.profdata (vuelve a compilar para usarlo)"
+}
+
 switch ($Step) {
     "verify"    { Step-Verify }
     "build"     { Step-Build }
@@ -182,6 +204,7 @@ switch ($Step) {
     "net"       { Step-Net }
     "import"    { Step-Import }
     "ui"        { Step-Ui }
+    "pgo"       { Step-Pgo }
     "all"       { Step-Build; Step-Import; Step-Verify; Step-Capture; Step-Recompile }
     default     { throw "Paso desconocido: $Step" }
 }
