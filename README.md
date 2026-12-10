@@ -1,5 +1,7 @@
 # Killer Instinct (arcade) — recomp para Windows
 
+*English: see [README.en.md](README.en.md). The program itself speaks Spanish and English (it follows Windows, or choose it in **About**).*
+
 Recompilación del **Killer Instinct de arcade (1994)** para Windows. Se juega con teclado o mando, 1 vs 1 en el mismo PC u online con rollback, con el sonido de la placa (DCS) emulado.
 
 > **No incluye el juego.** Necesitas tus propios volcados: el set de MAME `kinst` (`kinst.zip` + `kinst.chd`) o los volcados de tu placa (ROM U98, ROMs de sonido U10–U13 y U33–U36, e imagen del disco duro). Aquí no se dan enlaces.
@@ -31,11 +33,22 @@ Teclas durante la partida:
 | F10 | Ajustes |
 | F11 | Pantalla completa |
 | F12 | Captura de pantalla |
-| F5 / F9 | Guardar / cargar estado |
-| F7 | Cambiar ranura |
+| F5 / F9 | Guardar / cargar la partida en la ranura elegida |
+| F7 | Cambiar de ranura (1–10) |
 | F3 | Reiniciar |
 | F1 | Interruptor de test de la placa |
 | Esc | Salir (al launcher si lo abriste desde ahí) |
+
+## Ajustes durante la partida (F10)
+
+- **Video y sonido:** volumen, monitor, pantalla completa, filtro, sincronía vertical, scanlines, **efecto CRT** (curva de tubo, máscara de fósforo y bordes más oscuros; *suave* o *marcado*) y **filtro de sonido** (*como el mueble*, más suave; apagado suena igual que MAME).
+- **Controles:** lo mismo que en el launcher.
+- **Juego:** sangre, color de la sangre, remates, sonido de la demo, aviso al arrancar, juego libre y tabla de monedas. Se aplican al reiniciar el juego (**Aplicar y reiniciar**).
+- **Partidas:** 10 ranuras con miniatura y fecha para guardar y cargar.
+
+Los ajustes se guardan solos al cerrar el menú. Las auditorías y los ajustes que el propio juego escribe en su disco duro se guardan cada medio minuto, así que no se pierden si el PC se apaga.
+
+Si importaste **varias versiones del programa** (U98: L1.5d, L1.4, L1.3, proto 4.7…), elige cuál jugar en **Jugar → Versión del juego**. Solo la L1.5d está probada; las demás se marcan *(sin probar)*. Si juegas una, cuéntanos en GitHub cómo te fue.
 
 ## Online
 
