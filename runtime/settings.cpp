@@ -128,11 +128,28 @@ std::string Settings::pad_label(int p, int b) const {
     return std::string(pb.is_axis ? "+" : "") + (s ? s : "?");
 }
 
-bool Settings::save(const std::string& ini_path) const {
+bool Settings::save(const std::string& ini_path, const Settings* base) const {
     // Solo se escriben las claves cuyo valor cambia respecto de lo que el archivo ya dice (o de su
     // valor por defecto si falta): guardar sin cambios deja el archivo idéntico.
     Ini cur;
     cur.load(ini_path);
+    auto kv = diff(cur);
+    if (base && !kv.empty()) {
+        // la base como .ini (solo sus valores no por defecto; el resto cae en el defecto)
+        Ini empty, bi;
+        for (auto& [k, v] : base->diff(empty)) bi.set(k, v);
+        auto changed = diff(bi);                      // lo que cambió en el juego
+        std::vector<std::pair<std::string, std::string>> keep;
+        for (auto& e : kv)
+            for (auto& c : changed)
+                if (c.first == e.first) { keep.push_back(e); break; }
+        kv.swap(keep);
+    }
+    if (kv.empty()) return true;
+    return Ini::update_file(ini_path, kv);
+}
+
+std::vector<std::pair<std::string, std::string>> Settings::diff(const Ini& cur) const {
     std::vector<std::pair<std::string, std::string>> kv;
     auto put = [&](const std::string& k, const std::string& v, const std::string& def) {
         if (cur.str(k, def) != v) kv.push_back({k, v});
@@ -184,8 +201,7 @@ bool Settings::save(const std::string& ini_path) const {
             if (was.is_axis != players[p].pad[b].is_axis || was.id != players[p].pad[b].id)
                 kv.push_back({pk, ps == "-" ? "" : ps});
         }
-    if (kv.empty()) return true;
-    return Ini::update_file(ini_path, kv);
+    return kv;
 }
 
 void Settings::reset_bindings(int p) {

@@ -236,11 +236,15 @@ Por defecto: **Free Play**, sangre roja alta, fatalities activados.
 - [x] Prueba 1vs1 sin manos (`tests/vs_smoke.txt`): selección, pelea Jago vs Fulgore
 - [ ] Más cobertura: capturar jugando todos los personajes, escenarios, combos, ultras, finishers,
       high scores y el menú de test. Mirar el contador `interp` del título de la ventana
-- [ ] Emitir directamente los saltos dentro de delay slot (hoy se delegan al intérprete).
-      Pospuesto: son 2 casos en 54 242 instrucciones y solo afectan al build local con código
-      generado (el exe de Releases es solo intérprete)
-- [ ] Llamadas directas entre funciones conocidas (hoy todo pasa por `ki_call`). Pospuesto por lo
-      mismo: el build local ya corre a 400-500 fps
+- [x] ~~Emitir directamente los saltos dentro de delay slot~~ y ~~llamadas directas entre funciones
+      conocidas~~: probados y descartados (10/12/2026). Se implementaron los dos (los 2 casos "bne x;
+      beq x" con la semántica de MAME, y los 2249 `jal` fijos como llamada directa validada) y se
+      midió la pelea del smoke de 2750 cuadros: ~6,0 s con y sin llamadas directas, dentro del
+      ruido; el tiempo no está en `ki_call`. Los saltos en delay slot, además, cambian la partida
+      del smoke (el resto de esas 2 funciones deja de correr en el intérprete y cambia el momento
+      de las interrupciones; ver el desfase de timing más abajo). Sin ganancia y con más código, se
+      quedan delegados al intérprete. El exe de Releases no lleva código generado, así que no le
+      afectaba en ningún caso
 
 ### Fase 3: sonido DCS ✅
 - [x] Núcleo ADSP-2105 (ALU, MAC, shifter, DAG, bucles por hardware, pilas, IRQ, timer, IDLE)
@@ -273,7 +277,8 @@ Por defecto: **Free Play**, sangre roja alta, fatalities activados.
       scanlines y máscara de apertura (3 px RGB, mezcla MOD), pegada a la ventana con una malla
       curvada de 32x24 (`SDL_RenderGeometry`) que lleva el oscurecido de los bordes; el brillo
       perdido se devuelve con `SDL_SetRenderColorScale`
-- [x] Guardado automático: los ajustes al cerrar el F10 y al salir (solo las claves que cambian);
+- [x] Guardado automático: los ajustes al cerrar el F10 y al salir (solo las claves cambiadas en el
+      juego: lo editado a mano en game.ini mientras corre no se pisa);
       el overlay del disco (auditorías, ajustes del operador) cada ~30 s, con escritura atómica
 - [ ] Desfase de timing entre intérprete y recompilado: es por diseño (el recompilado cobra los
       ciclos por bloque y el intérprete por instrucción). Cada uno es determinista; solo impide

@@ -148,6 +148,7 @@ private:
     CrtRenderer crt_;
     std::vector<SDL_Gamepad*> pads_;
     Settings set_;
+    Settings saved_;                    // los ajustes tal como están en game.ini (base del autoguardado)
     bool paused_ = false, ff_ = false, test_switch_ = false, service_ = false;
     bool pace_ = true;
     bool pending_first_load_done_ = false;
@@ -249,6 +250,7 @@ bool Host::init(const Ini& ini, const Options& o, std::string* err, SDL_Window* 
     }
 
     set_.load(ini);
+    saved_ = set_;
     set_.apply_language();
     machine.set_dsw(set_.dsw());
     machine.set_sound_status_high(ini.flag("sound.status_high", true));
@@ -566,7 +568,8 @@ void Host::slots_tab(FrameAction& act) {
 
 void Host::autosave_settings() {
     if (net_on_ || ini_path_.empty()) return;
-    if (!set_.save(ini_path_)) ui::toast(tr(S::SaveFailed));
+    if (!set_.save(ini_path_, &saved_)) ui::toast(tr(S::SaveFailed));
+    else saved_ = set_;
 }
 
 // ------------------------------------------------------------------ video

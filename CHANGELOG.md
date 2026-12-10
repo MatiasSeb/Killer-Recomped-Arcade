@@ -4,6 +4,14 @@ Cada versión tiene su sección `## vX.Y.Z`. Al publicar una etiqueta, el texto 
 
 Each version has its own `## vX.Y.Z` section, used as the Release notes when the tag is published.
 
+## Sin publicar / Unreleased
+
+### Corregido
+- Si editas `game.ini` a mano con el juego abierto, al salir ya no se pierden tus cambios: solo se guarda lo que cambiaste dentro del juego.
+
+### Fixed (English)
+- Editing `game.ini` by hand while the game is running no longer gets overwritten on exit: only what you changed in-game is saved.
+
 ## v0.2.0 — 2026-12-10
 
 ### Añadido

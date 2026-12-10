@@ -41,6 +41,39 @@ TEST(save_changes_only_volume) {
     CHECK(loaded(p).volume == 150);
 }
 
+// Autoguardado con base: un cambio hecho a mano en el archivo mientras el juego corre no se pisa;
+// solo se escribe lo que cambió en el juego respecto de lo que se cargó.
+static void edit_line(const fs::path& p, const std::string& from, const std::string& to) {
+    std::string t = slurp(p);
+    size_t i = t.find(from);
+    CHECK(i != std::string::npos);
+    if (i != std::string::npos) t.replace(i, from.size(), to);
+    std::ofstream(p, std::ios::binary) << t;
+}
+
+TEST(save_with_base_keeps_hand_edits) {
+    fs::path p = kt::temp_dir("set_base") / "game.ini";
+    fs::copy_file(kExample, p);
+    Settings base = loaded(p);
+    Settings s = base;
+    s.volume = 150;                                   // cambio hecho en el juego
+    edit_line(p, "scanlines     = 0", "scanlines     = 2");   // edición a mano mientras corre
+    CHECK(s.save(p.string(), &base));
+    Settings r = loaded(p);
+    CHECK(r.volume == 150);
+    CHECK(r.scanlines == 2);
+}
+
+TEST(save_with_base_unchanged_writes_nothing) {
+    fs::path p = kt::temp_dir("set_base0") / "game.ini";
+    fs::copy_file(kExample, p);
+    Settings base = loaded(p);
+    edit_line(p, "free_play       = 1", "free_play       = 0");
+    std::string before = slurp(p);
+    CHECK(base.save(p.string(), &base));
+    CHECK(slurp(p) == before);
+}
+
 static SDL_Event key(SDL_Scancode sc) { SDL_Event e{}; e.type = SDL_EVENT_KEY_DOWN; e.key.scancode = sc; return e; }
 
 TEST(capture_escape_cancels) {

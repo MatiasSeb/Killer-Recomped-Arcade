@@ -59,7 +59,12 @@ struct Settings {
     PlayerMap players[2];
 
     void load(const Ini& ini);
-    bool save(const std::string& ini_path) const;     // reescribe solo sus claves (Ini::update_file)
+    // Reescribe solo sus claves (Ini::update_file). Con `base` (los ajustes tal como se cargaron o se
+    // guardaron la última vez) solo escribe lo que cambió respecto de ella: así no pisa lo que se
+    // editó a mano en el archivo mientras el juego corría.
+    bool save(const std::string& ini_path, const Settings* base = nullptr) const;
+    // Claves cuyo valor difiere de lo que dice `cur` (o del valor por defecto si falta).
+    std::vector<std::pair<std::string, std::string>> diff(const Ini& cur) const;
     uint32_t dsw() const;                             // DIP activos bajo, como los lee la placa
     void reset_bindings(int player);
 

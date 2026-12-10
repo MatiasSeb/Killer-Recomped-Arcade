@@ -60,6 +60,9 @@ jobs:
           }
           # notas de la Release desde CHANGELOG.md; sin sección para esta versión se para aquí
           .\tools\release-notes.ps1 $v -Out release-notes.md
+          # en el resumen de cada ejecución, para revisarlas antes de poner la etiqueta
+          "## Notas de la Release v$v`n" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          Get-Content -Raw -Encoding utf8 release-notes.md | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
 
       - name: Empaquetar
         run: |
