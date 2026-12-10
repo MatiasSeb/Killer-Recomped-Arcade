@@ -64,7 +64,7 @@ jobs:
           $name = "KI1Recomp-${{ steps.ver.outputs.version }}-windows-x64"
           $d = "dist\$name"
           New-Item -ItemType Directory -Force $d | Out-Null
-          Copy-Item build\ki1.exe, build\ki_tool.exe, README.md, LICENSE, config\game.example.ini $d
+          Copy-Item build\ki1.exe, build\ki_tool.exe, README.md, README.en.md, LICENSE, config\game.example.ini $d
           Copy-Item -Recurse LICENSES $d
           Compress-Archive -Path "$d\*" -DestinationPath "dist\$name.zip"
           (Get-FileHash "dist\$name.zip" -Algorithm SHA256).Hash.ToLower() + "  $name.zip" | Out-File -Encoding ascii "dist\$name.zip.sha256"
@@ -81,4 +81,4 @@ jobs:
         run: |
           gh release create "${{ github.ref_name }}" dist\*.zip dist\*.zip.sha256 `
             --title "Killer Instinct recomp ${{ github.ref_name }}" `
-            --notes "Descarga el zip, descomprímelo y abre ki1.exe. Necesitas tus propios volcados del juego (no se incluyen). Ver README."
+            --notes "Descarga el zip, descomprímelo y abre ki1.exe. Necesitas tus propios volcados del juego (no se incluyen). Ver README. / Unzip and open ki1.exe. You need your own game dumps (not included). See README.en.md."

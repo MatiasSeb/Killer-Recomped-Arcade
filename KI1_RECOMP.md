@@ -236,8 +236,11 @@ Por defecto: **Free Play**, sangre roja alta, fatalities activados.
 - [x] Prueba 1vs1 sin manos (`tests/vs_smoke.txt`): selección, pelea Jago vs Fulgore
 - [ ] Más cobertura: capturar jugando todos los personajes, escenarios, combos, ultras, finishers,
       high scores y el menú de test. Mirar el contador `interp` del título de la ventana
-- [ ] Emitir directamente los saltos dentro de delay slot (hoy se delegan al intérprete)
-- [ ] Llamadas directas entre funciones conocidas (hoy todo pasa por `ki_call`)
+- [ ] Emitir directamente los saltos dentro de delay slot (hoy se delegan al intérprete).
+      Pospuesto: son 2 casos en 54 242 instrucciones y solo afectan al build local con código
+      generado (el exe de Releases es solo intérprete)
+- [ ] Llamadas directas entre funciones conocidas (hoy todo pasa por `ki_call`). Pospuesto por lo
+      mismo: el build local ya corre a 400-500 fps
 
 ### Fase 3: sonido DCS ✅
 - [x] Núcleo ADSP-2105 (ALU, MAC, shifter, DAG, bucles por hardware, pilas, IRQ, timer, IDLE)
@@ -249,8 +252,11 @@ Por defecto: **Free Play**, sangre roja alta, fatalities activados.
       audio idénticos byte a byte
 - [x] Salto exacto de bucles de espera del ADSP (~110 → ~400 fps sin límite)
 - [x] `pipeline.ps1 smoke` comprueba también que haya audio y que sea idéntico entre corridas
-- [ ] Escuchar y comparar con la placa real / MAME (volúmenes, que no falte ningún efecto)
-- [ ] Opcional: filtro paso bajo tipo DAC/amplificador de la placa (hoy salida "cruda")
+- [x] Comparado con MAME (`src/mame/shared/dcs.cpp`, `dcs_audio_2k`): misma frecuencia de SPORT1
+      (reloj interno `2*(SCLKDIV+1)*16` ciclos o externo 31,25 kHz), misma copia del autobuffer,
+      mono 16 bits, ganancia 1.0 y sin filtro. Falta solo escucharlo contra una placa real.
+- [x] Filtro opcional "como el mueble": paso bajo Butterworth de 2.º orden a 9 kHz (`audio.filter`).
+      Apagado por defecto (= MAME); solo se aplica a lo que suena, el `--wav` sigue crudo
 
 ### Fase 4: calidad de juego (en curso)
 - [x] Menú en pantalla propio (F10 / Guide), dibujado con la fuente 8x8 de SDL3 sobre el juego
@@ -259,16 +265,25 @@ Por defecto: **Free Play**, sangre roja alta, fatalities activados.
       con el que asignas pasa a ser el de ese jugador), "restaurar por defecto"
 - [x] Guardar ajustes en `game.ini` sin perder comentarios ni formato (`Ini::update_file`)
 - [x] Filtros: escalado entero, bilinear, scanlines suaves/fuertes (`[video] scanlines`)
-- [ ] DIPs desde el menú (sangre, fatalities, monedas): hoy sólo en `game.ini`, piden reinicio
-- [ ] Slots de savestate con miniatura en el menú
-- [ ] Shader CRT más completo (curvatura, máscara de fósforo)
-- [ ] Guardar automáticamente ajustes y auditorías del juego (ya van al overlay del disco)
-- [ ] Revisar el desfase de timing entre intérprete y recompilado (frame 1200 idéntico, frame
-      4000 desfasado unos cuadros en el attract): no afecta al juego, sí a compartir repeticiones
-      entre builds distintos
+- [x] DIPs desde el menú: pestaña **Juego** del F10 (sangre, color, remates, demo, aviso, juego
+      libre y las 17 tablas de monedas de MAME); se aplican con "Aplicar y reiniciar" (o F3)
+- [x] Ranuras de savestate con miniatura: pestaña **Partidas** (10 ranuras, PNG + fecha); F5/F7/F9
+      muestran un aviso en pantalla
+- [x] Efecto CRT sin shaders (`video.crt` 0/1/2): textura intermedia a múltiplo entero con
+      scanlines y máscara de apertura (3 px RGB, mezcla MOD), pegada a la ventana con una malla
+      curvada de 32x24 (`SDL_RenderGeometry`) que lleva el oscurecido de los bordes; el brillo
+      perdido se devuelve con `SDL_SetRenderColorScale`
+- [x] Guardado automático: los ajustes al cerrar el F10 y al salir (solo las claves que cambian);
+      el overlay del disco (auditorías, ajustes del operador) cada ~30 s, con escritura atómica
+- [ ] Desfase de timing entre intérprete y recompilado: es por diseño (el recompilado cobra los
+      ciclos por bloque y el intérprete por instrucción). Cada uno es determinista; solo impide
+      compartir repeticiones entre el exe oficial y un build local con código generado
 
 ### Fase 5: rendimiento y empaquetado
-- [ ] PGO / LTO en el build de juego
+- [x] LTO (`KI_LTO`, activado) y PGO con perfil en el repo (`pgo/ki1.profdata`, se regenera con
+      `pipeline.ps1 pgo`: pelea del smoke + attract + prueba de rollback, sin código generado).
+      Exe oficial (solo intérprete), pelea del smoke de 2750 cuadros: ~170 fps → ~250-270 fps.
+      Imagen y audio idénticos (`b815a970…` / `f881f198…`)
 - [ ] Release sin volcados ni código generado: el usuario apunta a sus archivos y la primera
       ejecución hace captura + recompilación (como el plan de la colección Syphon Filter)
 
@@ -404,8 +419,15 @@ emulación, tiempo entre imágenes, edad de la entrada y cuadros que no alcanzar
   latencia en un monitor de alta frecuencia.
 - Los cuadros que tardan más de 16,95 ms en emularse están solo en el arranque (primeros ~50).
 
+**Lote v0.2 (antes del online) ✅:** inglés (tabla de textos ES/EN, `launcher.language` =
+auto/es/en; "auto" sigue a Windows), DIPs y ranuras en el F10, guardado automático, efecto CRT,
+filtro de sonido, varias versiones del programa en la carpeta de datos
+(`roms/programs/<crc>.bin`, combo "Versión del juego"; las no probadas lo dicen), LTO + PGO.
+Las otras revisiones (L1.4, L1.3, proto 4.7, AnyIDE) usan el mismo disco y la misma placa en
+MAME; quedan sin probar porque no tenemos esos volcados. La firma del exe se descartó (costo).
+
 - [ ] Hito 3: online con código de sala (Cloudflare + STUN + perforación de NAT)
-- [ ] Hito 5: relay, otras revisiones probadas, inglés, firma del exe
+- [ ] Hito 5: relay, probar otras revisiones (con volcados de quien las tenga)
 
 ### Fase 7: Killer Instinct 2
 - [ ] Mapa de control reordenado de kinst2 (ya documentado en MAME) y offset 11 del modelo de disco
