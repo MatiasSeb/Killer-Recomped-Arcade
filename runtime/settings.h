@@ -48,6 +48,7 @@ struct Settings {
     int volume = 100;                   // 0-400 %
     bool fullscreen = false, filter_linear = false, integer_scale = true, vsync = false, pace = true;
     int scanlines = 0;                  // 0 no, 1 suaves, 2 fuertes
+    int crt = 0;                        // efecto CRT: 0 no, 1 suave, 2 marcado
     int scale = 3;                      // tamaño inicial de la ventana
     int display = 0;                    // monitor (0 = principal; posición en SDL_GetDisplays)
     int deadzone = 12000;

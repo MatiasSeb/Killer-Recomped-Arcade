@@ -80,6 +80,8 @@ void video_audio(Ctx& c) {
     if (yes_no("##int", &s.integer_scale)) c.video_changed = true;
     row_label(tr(S::Scanlines));
     choice("##scan", &s.scanlines, {S::ScanNone, S::ScanSoft, S::ScanStrong});
+    row_label(tr(S::CrtEffect));
+    choice("##crt", &s.crt, {S::CrtOff, S::CrtSoft, S::CrtStrong});
     end_rows();
 }
 

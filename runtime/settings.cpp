@@ -52,6 +52,7 @@ void Settings::load(const Ini& ini) {
     vsync = ini.flag("video.vsync", true);
     pace = ini.flag("video.pace", true);
     scanlines = std::clamp(ini.num("video.scanlines", 0), 0, 2);
+    crt = std::clamp(ini.num("video.crt", 0), 0, 2);
     scale = std::clamp(ini.num("video.scale", 3), 1, 8);
     display = std::max(0, ini.num("video.display", 0));
     deadzone = ini.num("pad.deadzone", 12000);
@@ -148,6 +149,7 @@ bool Settings::save(const std::string& ini_path) const {
     put_flag("video.integer_scale", integer_scale, true);
     put_flag("video.vsync", vsync, true);
     put_num("video.scanlines", scanlines, 0);
+    put_num("video.crt", crt, 0);
     put_num("video.display", display, 0);
     put_flag("launcher.check_updates", check_updates, true);
     put("launcher.language", language, "auto");

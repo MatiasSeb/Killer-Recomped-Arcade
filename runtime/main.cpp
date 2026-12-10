@@ -4,6 +4,7 @@
 #include "machine.h"
 #include "netplay.h"
 #include "settings.h"
+#include "crt.h"
 #include "ui/imgui_layer.h"
 #include "ui/launcher.h"
 #include "embedded.h"
@@ -141,6 +142,7 @@ private:
     bool owns_window_ = true, quit_app_ = false, inited_ = false;
     SDL_Renderer* ren_ = nullptr;
     SDL_Texture* tex_ = nullptr;
+    CrtRenderer crt_;
     std::vector<SDL_Gamepad*> pads_;
     Settings set_;
     bool paused_ = false, ff_ = false, test_switch_ = false, service_ = false;
@@ -572,8 +574,19 @@ void Host::present(const uint16_t* fb) {
     SDL_UpdateTexture(tex_, nullptr, fb, KI_SCREEN_W * 2);
     SDL_SetRenderDrawColor(ren_, 0, 0, 0, 255);
     SDL_RenderClear(ren_);
-    SDL_RenderTexture(ren_, tex_, nullptr, nullptr);
-    if (set_.scanlines) {
+    SDL_FRect area;
+    if (set_.crt && SDL_GetRenderLogicalPresentationRect(ren_, &area)) {
+        // CRT: a una textura intermedia y de ahí a la ventana con una malla curvada
+        CrtParams cp = crt_params(set_.crt);
+        cp.scan_dark = std::max(cp.scan_dark, set_.scanlines == 1 ? 0.27f : set_.scanlines == 2 ? 0.55f : 0.0f);
+        int lw, lh; SDL_RendererLogicalPresentation lm;
+        SDL_GetRenderLogicalPresentation(ren_, &lw, &lh, &lm);
+        SDL_SetRenderLogicalPresentation(ren_, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
+        bool ok = crt_.draw(ren_, tex_, area, cp, set_.filter_linear);
+        SDL_SetRenderLogicalPresentation(ren_, lw, lh, lm);
+        if (!ok) SDL_RenderTexture(ren_, tex_, nullptr, nullptr);
+    } else SDL_RenderTexture(ren_, tex_, nullptr, nullptr);
+    if (set_.scanlines && !set_.crt) {
         // en píxeles de la ventana: una franja oscura al pie de cada línea del juego
         SDL_FRect r;
         SDL_RendererLogicalPresentation mode;
@@ -858,6 +871,7 @@ void Host::shutdown() {
     if (rep_file_) { fclose(rep_file_); rep_file_ = nullptr; }
     if (!opt.headless) autosave_settings();          // p. ej. F11 (pantalla completa) durante la partida
     free_slots();
+    crt_.release();
     if (audio_) { SDL_DestroyAudioStream(audio_); audio_ = nullptr; }
     for (auto* g : pads_) SDL_CloseGamepad(g);
     pads_.clear();
