@@ -416,10 +416,22 @@ FrameAction NetSession::on_vblank(Machine& m, const uint16_t* fb, InputFrame& in
 
     // ------------------------------------------------ frame real
     hooks_.audio(!just_resimmed_);              // tras re-simular, el audio pendiente es de la re-simulación
+    const uint64_t D = (uint64_t)cfg_.delay;
+    // Esperar el turno del cuadro ANTES de leer la entrada local: la pulsación sale fresca (no
+    // envejece durante la espera). Tras un rollback ya se esperó por este cuadro.
+    if (!just_resimmed_) {
+        // Si vamos por delante del rival, frenar un poco para que no tenga que esperar siempre él.
+        double extra = 0;
+        if (link_ && remote_latest_ > 0) {
+            int64_t remote_live = (int64_t)remote_latest_ - 1 - (int64_t)D;
+            int64_t ahead = (int64_t)F - remote_live;
+            if (ahead > 2) extra = std::min(0.5, 0.1 * (double)(ahead - 2));
+        }
+        hooks_.pace(extra);
+    }
     just_resimmed_ = false;
     if (!hooks_.pump_events()) return FrameAction::Quit;
 
-    const uint64_t D = (uint64_t)cfg_.delay;
     if (!any_sampled_ || sampled_upto_ < F + D) {
         Slot& s = slot(F + D);
         if (s.frame != F + D) { s = Slot{}; s.frame = F + D; }
@@ -479,15 +491,6 @@ FrameAction NetSession::on_vblank(Machine& m, const uint16_t* fb, InputFrame& in
     fill_input(F, in);
     check_hashes(F);
     hooks_.present(fb);
-
-    // Si vamos por delante del rival, frenar un poco para que no tenga que esperar siempre él.
-    double extra = 0;
-    if (link_ && remote_latest_ > 0) {
-        int64_t remote_live = (int64_t)remote_latest_ - 1 - (int64_t)D;
-        int64_t ahead = (int64_t)F - remote_live;
-        if (ahead > 2) extra = std::min(0.5, 0.1 * (double)(ahead - 2));
-    }
-    hooks_.pace(extra);
     live_ = F + 1;
     return FrameAction::Redirect;
 }

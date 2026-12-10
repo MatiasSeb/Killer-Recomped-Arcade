@@ -143,6 +143,11 @@ private:
     std::vector<int16_t> abuf_;
     int slot_ = 0;
     uint64_t next_frame_ns_ = 0;
+    // KI_FRAMESTATS=1: tiempos por cuadro (emulación, presentación, edad de la entrada) al salir
+    struct FrameStat { uint64_t enter, present, done, input; };
+    std::vector<FrameStat> fstats_;
+    bool fstats_on_ = getenv("KI_FRAMESTATS") != nullptr;
+    void report_frame_stats();
     uint64_t fps_t0_ = 0; int fps_frames_ = 0;
     std::string saves_dir_ = "saves", capture_dir_ = "capture";
     std::string title_ = "Killer Instinct (recomp)";
@@ -544,11 +549,22 @@ FrameAction Host::on_vblank(const uint16_t* fb, InputFrame& in) {
         return a;
     }
     FrameAction act = FrameAction::Continue;
+    const uint64_t t_enter = SDL_GetTicksNS();
     pump_audio();
     memcpy(g_last_fb, fb, sizeof g_last_fb);
     uint64_t frame = machine.frame();
 
     if (!pending_first_load_done_) { pending_first_load_done_ = true; if (!opt.load_state.empty()) return FrameAction::LoadState; }
+
+    // Ritmo: 58.98 Hz como la placa original (Tab = avance rápido). Se espera ANTES de leer la
+    // entrada y mostrar la imagen: así la pulsación llega fresca al cuadro siguiente (no envejece
+    // durante la espera) y las imágenes salen a intervalos parejos aunque emular tarde distinto.
+    if (pace_ && !ff_ && !opt.headless) {
+        const uint64_t period = (uint64_t)(1e9 / KI_REFRESH_HZ), t = SDL_GetTicksNS();
+        next_frame_ns_ += period;
+        if (next_frame_ns_ > t) SDL_DelayPrecise(next_frame_ns_ - t);
+        else if (t - next_frame_ns_ > period * 4) next_frame_ns_ = t;
+    } else next_frame_ns_ = SDL_GetTicksNS();
 
     do {
         SDL_Event e;
@@ -565,6 +581,7 @@ FrameAction Host::on_vblank(const uint16_t* fb, InputFrame& in) {
     }
     in.p1 = poll_player(0);
     in.p2 = poll_player(1);
+    const uint64_t t_input = SDL_GetTicksNS();
     if (service_) in.p1 &= ~0x1000u;          // botón de servicio/test (P1 bit 12)
     in.test_switch = test_switch_;
     apply_input_files(frame, in);
@@ -596,19 +613,14 @@ FrameAction Host::on_vblank(const uint16_t* fb, InputFrame& in) {
         }
     }
     if (!opt.headless && (!ff_ || frame % 4 == 0)) present(fb);
+    const uint64_t t_present = SDL_GetTicksNS();
     if (opt.shot_frame >= 0 && (long long)frame == opt.shot_frame) save_screenshot(fb, opt.shot_path);
     if (opt.save_frame >= 0 && (long long)frame == opt.save_frame)
         fprintf(stderr, machine.save_state(opt.save_path) ? "[state] guardado %s\n" : "[state] error al guardar %s\n", opt.save_path.c_str());
     if (opt.max_frames >= 0 && (long long)frame >= opt.max_frames) act = FrameAction::Quit;
 
-    // ritmo: 58.98 Hz como la placa original (Tab = avance rápido)
-    const uint64_t period = (uint64_t)(1e9 / KI_REFRESH_HZ);
-    uint64_t now = SDL_GetTicksNS();
-    if (pace_ && !ff_ && !opt.headless) {
-        next_frame_ns_ += period;
-        if (next_frame_ns_ > now) SDL_DelayPrecise(next_frame_ns_ - now);
-        else if (now - next_frame_ns_ > period * 4) next_frame_ns_ = now;
-    } else next_frame_ns_ = now;
+    const uint64_t now = SDL_GetTicksNS();
+    if (fstats_on_) fstats_.push_back({t_enter, t_present, SDL_GetTicksNS(), t_input});
 
     update_title(frame, now);
     if (act == FrameAction::Quit && opt.capture) machine.dump_capture(capture_dir_);
@@ -696,7 +708,27 @@ void Host::net_pace(double extra) {
     update_title(machine.frame(), SDL_GetTicksNS());
 }
 
+void Host::report_frame_stats() {
+    if (fstats_.size() < 3) return;
+    auto pct = [](std::vector<double> v, double q) { std::sort(v.begin(), v.end()); return v[(size_t)(q * (v.size() - 1))]; };
+    std::vector<double> emu, gap, age;
+    for (size_t i = 1; i < fstats_.size(); ++i) {
+        emu.push_back((fstats_[i].enter - fstats_[i - 1].done) / 1e6);        // emular un cuadro
+        gap.push_back((fstats_[i].present - fstats_[i - 1].present) / 1e6);   // entre imágenes
+        age.push_back((fstats_[i].enter - fstats_[i - 1].input) / 1e6);      // entrada leída -> fin del cuadro que la usa
+    }
+    auto line = [&](const char* n, const std::vector<double>& v) {
+        fprintf(stderr, "[frames] %-22s p1 %6.2f  p50 %6.2f  p99 %6.2f  max %6.2f ms\n", n, pct(v, .01), pct(v, .5), pct(v, .99), pct(v, 1));
+    };
+    fprintf(stderr, "[frames] %zu cuadros\n", fstats_.size());
+    line("emular", emu); line("entre imagenes", gap); line("edad de la entrada", age);
+    int slow = 0; std::string where;
+    for (size_t i = 0; i < emu.size(); ++i) if (emu[i] > 1e3 / KI_REFRESH_HZ) { if (slow++ < 40) where += " " + std::to_string(i + 1); }
+    fprintf(stderr, "[frames] %d cuadros no alcanzaron a emularse a tiempo:%s\n", slow, where.c_str());
+}
+
 void Host::shutdown() {
+    if (fstats_on_) report_frame_stats();
     if (!inited_) return;
     inited_ = false;
     if (machine.dcs().sample_rate() > 0) wav_.rate = (uint32_t)(machine.dcs().sample_rate() + 0.5);
