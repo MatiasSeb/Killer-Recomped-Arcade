@@ -46,6 +46,7 @@ struct GameDips {
 
 struct Settings {
     int volume = 100;                   // 0-400 %
+    bool sound_filter = false;          // [audio] filter: paso bajo "como el mueble" (MAME no filtra)
     bool fullscreen = false, filter_linear = false, integer_scale = true, vsync = false, pace = true;
     int scanlines = 0;                  // 0 no, 1 suaves, 2 fuertes
     int crt = 0;                        // efecto CRT: 0 no, 1 suave, 2 marcado

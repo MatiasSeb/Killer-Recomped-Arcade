@@ -46,6 +46,7 @@ static InputDevice parse_device(const std::string& s) {
 
 void Settings::load(const Ini& ini) {
     volume = std::clamp(ini.num("audio.volume", 100), 0, 400);
+    sound_filter = ini.flag("audio.filter", false);
     fullscreen = ini.flag("video.fullscreen", false);
     filter_linear = Ini::lower(ini.str("video.filter", "nearest")) == "linear";
     integer_scale = ini.flag("video.integer_scale", true);
@@ -143,6 +144,7 @@ bool Settings::save(const std::string& ini_path) const {
         if (cur.num(k, def) != v) kv.push_back({k, std::to_string(v)});
     };
     put_num("audio.volume", volume, 100);
+    put_flag("audio.filter", sound_filter, false);
     put_flag("video.fullscreen", fullscreen, false);
     if ((Ini::lower(cur.str("video.filter", "nearest")) == "linear") != filter_linear)
         kv.push_back({"video.filter", filter_linear ? "linear" : "nearest"});

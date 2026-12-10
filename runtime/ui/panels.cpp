@@ -54,6 +54,11 @@ void video_audio(Ctx& c) {
     if (c.has_audio) {
         if (ImGui::SliderInt("##vol", &s.volume, 0, 400, "%d %%")) c.volume_changed = true;
     } else ImGui::TextDisabled("%s", tr(S::NoAudio));
+    if (c.has_audio) {
+        row_label(tr(S::SoundFilter));
+        int sf = s.sound_filter ? 1 : 0;
+        if (choice("##sfilt", &sf, {S::SoundRaw, S::SoundCabinet})) s.sound_filter = sf == 1;
+    }
     row_label(tr(S::Monitor));
     {
         int n = 0;

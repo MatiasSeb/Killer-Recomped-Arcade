@@ -5,6 +5,7 @@
 #include "netplay.h"
 #include "settings.h"
 #include "crt.h"
+#include "audio_filter.h"
 #include "ui/imgui_layer.h"
 #include "ui/launcher.h"
 #include "embedded.h"
@@ -154,6 +155,7 @@ private:
     double audio_rate_ = 0;
     double audio_latency_ = 0.06;
     WavWriter wav_;
+    LowPass lowpass_;
     std::vector<int16_t> abuf_;
     int slot_ = 0;
     uint64_t next_frame_ns_ = 0;
@@ -652,6 +654,10 @@ void Host::pump_audio() {
     if (queued > target * 4) { SDL_ClearAudioStream(audio_); queued = 0; }
     double err = ((double)queued - target) / target;
     SDL_SetAudioStreamFrequencyRatio(audio_, (float)std::clamp(1.0 + 0.01 * err, 0.98, 1.02));
+    if (set_.sound_filter) {                           // solo lo que suena; el WAV de pruebas queda crudo
+        if (lowpass_.rate() != audio_rate_) lowpass_.set_rate(audio_rate_);
+        lowpass_.process(abuf_.data(), n);
+    }
     SDL_PutAudioStreamData(audio_, abuf_.data(), (int)(n * sizeof(int16_t)));
 }
 

@@ -91,7 +91,7 @@ target_compile_options(ki_tool PRIVATE ${KI_WARN})
 # ---------------------------------------------------------------- pruebas
 enable_testing()
 file(GLOB KI_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tests/*.cpp")
-add_executable(ki_tests ${KI_TEST_SOURCES} runtime/disk.cpp runtime/settings.cpp runtime/crt.cpp runtime/ui/launcher_core.cpp runtime/ui/update_check.cpp)
+add_executable(ki_tests ${KI_TEST_SOURCES} runtime/disk.cpp runtime/settings.cpp runtime/crt.cpp runtime/audio_filter.cpp runtime/ui/launcher_core.cpp runtime/ui/update_check.cpp)
 target_link_libraries(ki_tests PRIVATE ki_content ki_embed SDL3::SDL3 nlohmann_json::nlohmann_json)
 if(WIN32)
   target_link_libraries(ki_tests PRIVATE winhttp)
@@ -151,6 +151,7 @@ add_executable(ki1
   runtime/main.cpp
   runtime/settings.cpp
   runtime/crt.cpp
+  runtime/audio_filter.cpp
   runtime/ui/imgui_layer.cpp
   runtime/ui/panels.cpp
   runtime/ui/launcher.cpp
