@@ -97,7 +97,7 @@
     X(ErrNotKiDisk, "%s: no parece el disco de Killer Instinct", "%s: does not look like the Killer Instinct disk") \
     X(ErrSetAside, "no se pudo apartar %s", "could not move %s aside") X(ErrIncompleteLib, "la biblioteca de %s está incompleta: usa ki_tool import", "the library in %s is incomplete: use ki_tool import") \
     X(ErrNoProgram, "esa versión del programa no está en la carpeta de datos", "that program version is not in the data folder") \
-    X(DiskUnknownOrigin, "desconocido (no verificado)", "unknown (not verified)") X(DiskRealBoard, "placa real (con datos de operador)", "real board (with operator data)") \
+    X(DiskUnknownOrigin, "desconocido (no verificado)", "unknown (not verified)") X(DiskRealBoard, "placa real (con datos de operador)", "real board (with operator data)") X(DiskMame, "MAME kinst.chd", "MAME kinst.chd") \
     X(NetSocket, "no se pudo crear el socket UDP", "could not create the UDP socket") \
     X(NetPort, "no se pudo usar el puerto UDP %s", "could not use UDP port %s") X(NetResolve, "no se pudo resolver %s", "could not resolve %s") \
     X(NetCancelled, "cancelado", "cancelled") X(NetTimeout, "nadie respondió (tiempo agotado)", "nobody answered (timed out)") \

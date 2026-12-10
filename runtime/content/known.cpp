@@ -37,17 +37,11 @@ std::string part_label(Part p) {
 }
 
 static const KnownDisk kDisks[] = {
-    {"a37a2c5e52ea936a715210d237874dd573bb002f", "MAME kinst.chd"},
-    {"c867000d5d5fccf5e40f7f2ff4376f9f9460252c", "placa real (con datos de operador)"},
+    {"a37a2c5e52ea936a715210d237874dd573bb002f", "MAME kinst.chd", S::DiskMame},
+    {"c867000d5d5fccf5e40f7f2ff4376f9f9460252c", "placa real (con datos de operador)", S::DiskRealBoard},
 };
 
 const KnownDisk* find_disk_by_sha1(const std::string& hex) {
-    static KnownDisk out;
-    for (auto& d : kDisks)
-        if (hex == d.sha1) {
-            out = d;
-            if (&d == &kDisks[1]) out.origin = tr(S::DiskRealBoard);   // texto para la persona, en su idioma
-            return &out;
-        }
+    for (auto& d : kDisks) if (hex == d.sha1) return &d;
     return nullptr;
 }

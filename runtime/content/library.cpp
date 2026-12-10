@@ -268,6 +268,6 @@ bool select_program(const fs::path& data_dir, const std::string& crc, Library* o
 }
 
 std::string disk_origin_text(const Library& l) {
-    if (const KnownDisk* k = find_disk_by_sha1(l.disk_sha1)) return k->origin;
+    if (const KnownDisk* k = find_disk_by_sha1(l.disk_sha1)) return tr(k->origin_text);
     return tr(S::DiskUnknownOrigin);
 }
