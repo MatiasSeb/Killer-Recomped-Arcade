@@ -1,4 +1,5 @@
 #include "ui/strings.h"
+#include <atomic>
 #include <cstdio>
 
 static const char* const kEs[] = {
@@ -14,7 +15,7 @@ static const char* const kEn[] = {
 static_assert(sizeof kEs / sizeof kEs[0] == (int)S::Count, "tabla de textos incompleta");
 static_assert(sizeof kEn / sizeof kEn[0] == (int)S::Count, "tabla de textos incompleta");
 
-static Lang g_lang = Lang::Es;
+static std::atomic<Lang> g_lang{Lang::Es};   // el hilo de importación también traduce
 
 void set_language(Lang l) { g_lang = l; }
 Lang language() { return g_lang; }

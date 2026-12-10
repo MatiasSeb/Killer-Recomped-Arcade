@@ -152,6 +152,8 @@ void Dcs::save(FILE* f) const {
     fwrite(&st_, sizeof st_, 1, f);
 }
 
+size_t Dcs::state_bytes() { return sizeof(uint32_t) + sizeof(State); }
+
 bool Dcs::load(FILE* f) {
     uint32_t sz = 0;
     if (fread(&sz, sizeof sz, 1, f) != 1 || sz != sizeof(State)) return false;

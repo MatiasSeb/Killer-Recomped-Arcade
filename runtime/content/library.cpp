@@ -181,21 +181,25 @@ bool install(const ScanResult& s, const fs::path& data_dir, Library* out, std::s
         if (!read_rom(h, d) || !write_atomic(data_dir / "roms" / "programs" / (hex32(h.rom->crc) + ".bin"), d.data(), d.size(), err)) return false;
         add_program(h.rom);
     }
-    if (s.program) {
-        // la versión que estaba activa se conserva entre las disponibles
-        if (!lib.program_crc.empty() && fs::exists(lib.rom(), ec) && !fs::exists(data_dir / "roms" / "programs" / (lib.program_crc + ".bin"), ec))
-            fs::copy_file(lib.rom(), data_dir / "roms" / "programs" / (lib.program_crc + ".bin"), ec);
-        if (!copy_rom(*s.program)) return false;
-        add_program(s.program->rom);
-        lib.program_revision = s.program->rom->revision;
-        lib.program_tested = s.program->rom->tested;
-        lib.program_crc = hex32(s.program->rom->crc);
-    }
+    // Las ROMs de sonido van antes que el programa: si una falla, u98.bin sigue siendo la que
+    // dice library.json.
     for (int i = 0; i < kSoundParts; ++i) {
         auto it = s.sound.find(kSoundPartsList[i]);
         if (it == s.sound.end()) continue;
         if (!copy_rom(it->second)) return false;
         lib.sound_crc[kSoundKeys[i]] = hex32(it->second.rom->crc);
+    }
+    if (s.program) {
+        // la versión que estaba activa se conserva entre las disponibles
+        if (!lib.program_crc.empty() && fs::exists(lib.rom(), ec) && !fs::exists(data_dir / "roms" / "programs" / (lib.program_crc + ".bin"), ec)) {
+            fs::copy_file(lib.rom(), data_dir / "roms" / "programs" / (lib.program_crc + ".bin"), ec);
+            if (ec) { *err = fmt(S::ErrCreate, lib.program_crc + ".bin") + ": " + ec.message(); return false; }
+        }
+        if (!copy_rom(*s.program)) return false;
+        add_program(s.program->rom);
+        lib.program_revision = s.program->rom->revision;
+        lib.program_tested = s.program->rom->tested;
+        lib.program_crc = hex32(s.program->rom->crc);
     }
     if (progress) progress("roms", 1);
 
@@ -247,8 +251,10 @@ bool select_program(const fs::path& data_dir, const std::string& crc, Library* o
         std::error_code ec;
         fs::create_directories(data_dir / "roms" / "programs", ec);
         // la activa de una biblioteca vieja todavía no tiene copia aparte
-        if (!fs::exists(data_dir / "roms" / "programs" / (lib.program_crc + ".bin"), ec))
+        if (!fs::exists(data_dir / "roms" / "programs" / (lib.program_crc + ".bin"), ec)) {
             fs::copy_file(lib.rom(), data_dir / "roms" / "programs" / (lib.program_crc + ".bin"), ec);
+            if (ec) { *err = fmt(S::ErrCreate, lib.program_crc + ".bin") + ": " + ec.message(); return false; }
+        }
         std::vector<uint8_t> d;
         FILE* f = fopen_u(data_dir / "roms" / "programs" / (crc + ".bin"), "rb");
         if (!f) { *err = tr(S::ErrNoProgram); return false; }

@@ -44,6 +44,7 @@ public:
 
     void save(FILE* f) const;
     bool load(FILE* f);
+    static size_t state_bytes();          // lo que save() escribe
     void save_to(std::vector<uint8_t>& v) const { v.resize(sizeof st_); memcpy(v.data(), &st_, sizeof st_); }
     void load_from(const std::vector<uint8_t>& v) {
         if (v.size() != sizeof st_) return;

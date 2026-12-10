@@ -26,6 +26,13 @@ int net_protocol_version();
 namespace fs = std::filesystem;
 
 namespace {
+// etiqueta de la barra de progreso de la importación ("roms" / "disco" vienen de library.cpp)
+const char* step_text(const std::string& s) {
+    if (s == "disco") return tr(S::Disk);
+    if (s == "roms") return "ROMs";
+    return "";
+}
+
 enum Screen { WizWelcome, WizFiles, WizPrepare, Main };
 enum Tab { TabPlay, TabControls, TabVideo, TabFiles, TabAbout, TabCount };
 const S kTabNames[TabCount] = {S::TabPlay, S::TabControls, S::TabVideoSound, S::TabFiles, S::TabAbout};
@@ -215,7 +222,7 @@ struct Launcher::Impl {
             ImGui::Spacing();
             if (job.running()) {
                 ImGui::TextUnformatted(tr(S::Preparing));
-                ImGui::ProgressBar((float)job.progress(), ImVec2(-FLT_MIN, 0), job.step().c_str());
+                ImGui::ProgressBar((float)job.progress(), ImVec2(-FLT_MIN, 0), step_text(job.step()));
             } else if (!install_error.empty()) {
                 ImGui::TextColored(ui::kError, "%s", install_error.c_str());
             } else if (anything_new()) {
@@ -250,6 +257,8 @@ struct Launcher::Impl {
             panels::row_label(tr(S::ProgramVersion));
             auto rev_name = [](const std::string& rev, bool tested) { return rev + (tested ? "" : std::string(" ") + tr(S::NotTested)); };
             if (lib.programs.size() > 1) {          // varias versiones importadas: se elige cuál jugar
+                // durante una importación, install() reescribe library.json con su propia copia
+                ImGui::BeginDisabled(job.running());
                 if (ImGui::BeginCombo("##rev", rev_name(lib.program_revision, lib.program_tested).c_str())) {
                     for (const ProgramInfo& p : lib.programs)
                         if (ImGui::Selectable(rev_name(p.revision, p.tested).c_str(), p.crc == lib.program_crc) && p.crc != lib.program_crc) {
@@ -259,6 +268,7 @@ struct Launcher::Impl {
                         }
                     ImGui::EndCombo();
                 }
+                ImGui::EndDisabled();
             } else ImGui::TextColored(ui::kValue, "%s", rev_name(lib.program_revision, lib.program_tested).c_str());
             panels::row_label(tr(S::Disk));
             ImGui::TextColored(ui::kValue, "%s", disk_origin_text(lib).c_str());
@@ -303,7 +313,7 @@ struct Launcher::Impl {
         ImGui::SameLine();
         if (ImGui::Button(tr(S::AddFiles))) { install_after_scan = true; choose_files(); }
         ImGui::EndDisabled();
-        if (job.running()) ImGui::ProgressBar((float)job.progress(), ImVec2(-FLT_MIN, 0), job.step().c_str());
+        if (job.running()) ImGui::ProgressBar((float)job.progress(), ImVec2(-FLT_MIN, 0), step_text(job.step()));
         if (!install_error.empty()) { ImGui::PushTextWrapPos(0); ImGui::TextColored(ui::kError, "%s", install_error.c_str()); ImGui::PopTextWrapPos(); }
         ImGui::Spacing();
         ImGui::Separator();

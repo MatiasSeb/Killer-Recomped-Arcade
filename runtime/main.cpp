@@ -98,6 +98,8 @@ private:
     SlotView slots_[kSlots];
     void refresh_slot(int s);
     void free_slots();
+    void free_dead_textures();
+    std::vector<SDL_Texture*> dead_tex_;   // miniaturas reemplazadas, se liberan al cuadro siguiente
     bool save_slot(int s);
     bool load_slot(int s, FrameAction& act);
     void slots_tab(FrameAction& act);
@@ -480,7 +482,7 @@ void Host::menu_draw() {
 // ------------------------------------------------------------------ ranuras de savestate
 void Host::refresh_slot(int s) {
     SlotView& v = slots_[s];
-    if (v.tex) { SDL_DestroyTexture(v.tex); v.tex = nullptr; }
+    if (v.tex) { dead_tex_.push_back(v.tex); v.tex = nullptr; }
     v.loaded = true;
     v.exists = Machine::state_valid(state_path(s));
     v.when.clear();
@@ -503,6 +505,12 @@ void Host::refresh_slot(int s) {
 
 void Host::free_slots() {
     for (auto& v : slots_) { if (v.tex) SDL_DestroyTexture(v.tex); v = SlotView{}; }
+    free_dead_textures();
+}
+
+void Host::free_dead_textures() {
+    for (SDL_Texture* t : dead_tex_) SDL_DestroyTexture(t);
+    dead_tex_.clear();
 }
 
 bool Host::save_slot(int s) {
@@ -528,6 +536,7 @@ void Host::slots_tab(FrameAction& act) {
     ImGui::PopTextWrapPos();
     const float sc = ImGui::GetStyle().FontScaleDpi;
     const float tw = 96 * sc, th = tw * KI_SCREEN_H / KI_SCREEN_W;
+    free_dead_textures();                 // el cuadro anterior ya se dibujó
     if (!ImGui::BeginTable("##slots", 2, ImGuiTableFlags_SizingStretchSame)) return;
     for (int s = 0; s < kSlots; ++s) {
         if (!slots_[s].loaded) refresh_slot(s);

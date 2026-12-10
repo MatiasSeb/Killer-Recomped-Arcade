@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <set>
 
 Machine* g_machine = nullptr;
@@ -205,8 +206,14 @@ struct StateHeader {
 };
 }
 
+static size_t state_file_bytes() {
+    return sizeof(StateHeader) + sizeof(KiCpu) + KI_RAM1_SIZE + KI_RAM2_SIZE + sizeof(Ide::State) + Dcs::state_bytes();
+}
+
+// Se escribe en .tmp y se renombra: un disco lleno o un corte no pisan la partida anterior.
 bool Machine::save_state(const std::string& path) {
-    FILE* f = fopen_u(path_from_utf8(path), "wb");
+    const std::string tmp = path + ".tmp";
+    FILE* f = fopen_u(path_from_utf8(tmp), "wb");
     if (!f) return false;
     StateHeader h{};
     memcpy(h.magic, "KI1STATE", 8);
@@ -223,7 +230,11 @@ bool Machine::save_state(const std::string& path) {
     fwrite(ram2_.data(), 1, ram2_.size(), f);
     Ide::State is; ide_.save(is); fwrite(&is, sizeof is, 1, f);
     dcs_.save(f);
-    fclose(f);
+    bool ok = fflush(f) == 0 && !ferror(f) && (size_t)_ftelli64(f) == state_file_bytes();
+    ok = fclose(f) == 0 && ok;
+    std::error_code ec;
+    if (ok) std::filesystem::rename(path_from_utf8(tmp), path_from_utf8(path), ec);
+    if (!ok || ec) { std::filesystem::remove(path_from_utf8(tmp), ec); return false; }
     return true;
 }
 
@@ -234,13 +245,18 @@ bool Machine::load_state(const std::string& path) {
     bool ok = fread(&h, sizeof h, 1, f) == 1 && memcmp(h.magic, "KI1STATE", 8) == 0 && h.version == 2 &&
               h.abi == KI_ABI_VERSION && h.cpu_size == sizeof(KiCpu);
     if (ok) {
+        // todo se lee aparte y solo se aplica si el archivo está completo (dcs_.load es lo último y
+        // tampoco toca nada si falla)
         KiCpu snap{};
         Ide::State is{};
+        std::vector<uint8_t> r1(ram1_.size()), r2(ram2_.size());
         ok = fread(&snap, sizeof snap, 1, f) == 1 &&
-             fread(ram1_.data(), 1, ram1_.size(), f) == ram1_.size() &&
-             fread(ram2_.data(), 1, ram2_.size(), f) == ram2_.size() &&
+             fread(r1.data(), 1, r1.size(), f) == r1.size() &&
+             fread(r2.data(), 1, r2.size(), f) == r2.size() &&
              fread(&is, sizeof is, 1, f) == 1 && dcs_.load(f);
         if (ok) {
+            memcpy(ram1_.data(), r1.data(), r1.size());
+            memcpy(ram2_.data(), r2.data(), r2.size());
             cpu = snap;
             ide_.load(is);
             line_ = h.line; frame_ = h.frame;
@@ -261,6 +277,7 @@ bool Machine::state_valid(const std::string& path) {
     StateHeader h{};
     bool ok = fread(&h, sizeof h, 1, f) == 1 && memcmp(h.magic, "KI1STATE", 8) == 0 && h.version == 2 &&
               h.abi == KI_ABI_VERSION && h.cpu_size == sizeof(KiCpu);
+    ok = ok && _fseeki64(f, 0, SEEK_END) == 0 && (size_t)_ftelli64(f) == state_file_bytes();
     fclose(f);
     return ok;
 }
