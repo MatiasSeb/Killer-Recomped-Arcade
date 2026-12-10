@@ -456,6 +456,7 @@ void Host::menu_draw() {
 // ------------------------------------------------------------------ video
 void Host::apply_video() {
     if (!ren_) return;
+    SDL_SetRenderVSync(ren_, set_.vsync ? 1 : 0);
     SDL_SetTextureScaleMode(tex_, set_.filter_linear ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
     SDL_SetRenderLogicalPresentation(ren_, KI_SCREEN_W, KI_SCREEN_H,
                                      set_.integer_scale ? SDL_LOGICAL_PRESENTATION_INTEGER_SCALE : SDL_LOGICAL_PRESENTATION_LETTERBOX);
@@ -579,13 +580,6 @@ FrameAction Host::on_vblank(const uint16_t* fb, InputFrame& in) {
         ff_ = ks[SDL_SCANCODE_TAB];
         service_ = ks[SDL_SCANCODE_F2];
     }
-    in.p1 = poll_player(0);
-    in.p2 = poll_player(1);
-    const uint64_t t_input = SDL_GetTicksNS();
-    if (service_) in.p1 &= ~0x1000u;          // botón de servicio/test (P1 bit 12)
-    in.test_switch = test_switch_;
-    apply_input_files(frame, in);
-    if (g_ops_from >= 0) g_opstats_on = (long long)frame >= g_ops_from && (long long)frame < g_ops_to;
 
     if (const char* ms = getenv("KI_MENU_SHOT"); ms && !opt.headless) {   // KI_MENU_SHOT=frame:base
         long long at = atoll(ms);
@@ -614,6 +608,16 @@ FrameAction Host::on_vblank(const uint16_t* fb, InputFrame& in) {
     }
     if (!opt.headless && (!ff_ || frame % 4 == 0)) present(fb);
     const uint64_t t_present = SDL_GetTicksNS();
+    // La entrada se lee DESPUÉS de presentar: con vsync, presentar espera al monitor y la
+    // pulsación tiene que salir fresca hacia el cuadro siguiente.
+    if (!opt.headless) SDL_PumpEvents();
+    in.p1 = poll_player(0);
+    in.p2 = poll_player(1);
+    const uint64_t t_input = SDL_GetTicksNS();
+    if (service_) in.p1 &= ~0x1000u;          // botón de servicio/test (P1 bit 12)
+    in.test_switch = test_switch_;
+    apply_input_files(frame, in);
+    if (g_ops_from >= 0) g_opstats_on = (long long)frame >= g_ops_from && (long long)frame < g_ops_to;
     if (opt.shot_frame >= 0 && (long long)frame == opt.shot_frame) save_screenshot(fb, opt.shot_path);
     if (opt.save_frame >= 0 && (long long)frame == opt.save_frame)
         fprintf(stderr, machine.save_state(opt.save_path) ? "[state] guardado %s\n" : "[state] error al guardar %s\n", opt.save_path.c_str());

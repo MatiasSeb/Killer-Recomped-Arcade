@@ -41,7 +41,7 @@ void Settings::load(const Ini& ini) {
     fullscreen = ini.flag("video.fullscreen", false);
     filter_linear = Ini::lower(ini.str("video.filter", "nearest")) == "linear";
     integer_scale = ini.flag("video.integer_scale", true);
-    vsync = ini.flag("video.vsync", false);
+    vsync = ini.flag("video.vsync", true);
     pace = ini.flag("video.pace", true);
     scanlines = std::clamp(ini.num("video.scanlines", 0), 0, 2);
     scale = std::clamp(ini.num("video.scale", 3), 1, 8);
@@ -125,6 +125,7 @@ bool Settings::save(const std::string& ini_path) const {
     if ((Ini::lower(cur.str("video.filter", "nearest")) == "linear") != filter_linear)
         kv.push_back({"video.filter", filter_linear ? "linear" : "nearest"});
     put_flag("video.integer_scale", integer_scale, true);
+    put_flag("video.vsync", vsync, true);
     put_num("video.scanlines", scanlines, 0);
     put_num("video.display", display, 0);
     put_flag("launcher.check_updates", check_updates, true);

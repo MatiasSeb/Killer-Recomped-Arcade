@@ -74,6 +74,8 @@ void video_audio(Ctx& c) {
     row_label(tr(S::Filter));
     int f = s.filter_linear ? 0 : 1;
     if (choice("##filter", &f, {S::FilterSmooth, S::FilterSharp})) { s.filter_linear = f == 0; c.video_changed = true; }
+    row_label(tr(S::VSync));
+    if (yes_no("##vsync", &s.vsync)) c.video_changed = true;
     row_label(tr(S::IntScale));
     if (yes_no("##int", &s.integer_scale)) c.video_changed = true;
     row_label(tr(S::Scanlines));

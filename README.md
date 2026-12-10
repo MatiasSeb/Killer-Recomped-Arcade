@@ -54,6 +54,8 @@ El launcher avisa cuando hay una versión nueva en Releases. Para eso solo consu
 
 - **Una pieza dice "falta" en la pestaña Archivos:** te falta esa pieza del juego. Agrega el archivo que la contiene.
 - **El juego va lento:** el exe de Releases usa el intérprete (no puede llevar código derivado del juego). Cualquier PC de los últimos 10 años lo mueve a 60 fps. Si no, prueba con la pantalla completa apagada y el filtro en "nítido".
+- **Se ve como una "ola" o un corte horizontal en la imagen:** activa **Sincronía vertical** en *Video y sonido* (viene activada desde la v0.1.1). En pantalla completa (F11) se ve aún mejor, sobre todo con G-Sync o FreeSync.
+- **¿Por qué dice 59 fps?** La placa original produce 58,98 imágenes por segundo. Es la velocidad real del juego: a más fps iría más rápido. En un monitor de 120 Hz o más, cada imagen simplemente se muestra varias veces.
 - **El mando no responde:** conéctalo antes de abrir el juego y elígelo en **Controles → Mando**.
 
 ## Desarrollo

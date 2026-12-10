@@ -164,3 +164,9 @@ TEST(device_defaults_and_roundtrip) {
     CHECK(r.players[0].uses_keyboard() && !r.players[0].uses_pad());
     CHECK(!r.players[1].uses_keyboard() && r.players[1].uses_pad());
 }
+
+TEST(vsync_on_by_default) {
+    CHECK(from_text("").vsync);
+    CHECK(loaded(kExample).vsync);
+    CHECK(!from_text("[video]\nvsync = 0\n").vsync);
+}

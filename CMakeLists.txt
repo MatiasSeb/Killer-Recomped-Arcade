@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ki1_recomp VERSION 0.1.0 LANGUAGES C CXX)
+project(ki1_recomp VERSION 0.1.1 LANGUAGES C CXX)
 
 # Identidad de la build: versión (arriba), commit y repositorio (Acerca de y aviso de actualización).
 set(KI1_REPO "MatiasSeb/Killer-Recomped-Arcade" CACHE STRING "repositorio de GitHub (dueño/nombre)")

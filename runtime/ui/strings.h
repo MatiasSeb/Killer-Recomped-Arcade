@@ -4,7 +4,7 @@
 #define KI_UI_STRINGS(X) \
     X(AppTitle, "Killer Instinct (recomp)") \
     X(Volume, "Volumen") X(NoAudio, "(sin audio)") \
-    X(Fullscreen, "Pantalla completa") X(Filter, "Filtro") X(FilterSmooth, "suave") X(FilterSharp, "nítido") \
+    X(Fullscreen, "Pantalla completa") X(Filter, "Filtro") X(VSync, "Sincronía vertical (sin cortes)") X(FilterSmooth, "suave") X(FilterSharp, "nítido") \
     X(IntScale, "Escalado entero") X(Scanlines, "Scanlines") X(ScanNone, "no") X(ScanSoft, "suaves") X(ScanStrong, "fuertes") \
     X(Player1, "Jugador 1") X(Player2, "Jugador 2") X(Pad, "Mando") X(PlayWith, "Juega con") X(DevBoth, "teclado y mando") X(DevKeyboard, "solo teclado") X(DevPad, "solo mando") X(PadNone, "ninguno") X(PadDisconnected, "sin conectar") \
     X(Keyboard, "Teclado") X(PressKey, "pulsa tecla o botón") X(ResetControls, "Controles por defecto") \

@@ -387,6 +387,23 @@ hecho antes que el 3 porque la prueba online entre dos casas necesita el mismo e
 teclas (comentadas), así los valores por defecto salen del código. Retroceso deja libre una
 acción; Supr ahora es asignable.
 
+**v0.1.1: retraso de entrada y ritmo de imagen.** Medido con `KI_FRAMESTATS=1` (al salir imprime
+emulación, tiempo entre imágenes, edad de la entrada y cuadros que no alcanzaron):
+
+| | v0.1.0 | v0.1.1 |
+|---|---|---|
+| Edad de la entrada (pulsación → cuadro que la usa), mediana | 16,9 ms | 2,1 ms |
+| Entre imágenes, p1–p99 (ideal 16,95) | 14,6–19,5 ms | 16,2–17,6 ms |
+
+- Antes: leer entrada → presentar → dormir hasta el cuadro siguiente → emular. La entrada
+  envejecía durante la espera y la imagen salía cuando terminaba la emulación (variable).
+- Ahora: dormir → presentar → leer entrada (con `SDL_PumpEvents`) → emular. El online igual
+  (espera antes de muestrear la entrada local; tras un rollback no se espera de nuevo).
+- vsync activado por defecto (`video.vsync = 1`, casilla "Sincronía vertical" en Video y sonido y
+  F10). Con vsync apagado se ve tearing (la "ola" al desplazarse el fondo). Medido: sin costo de
+  latencia en un monitor de alta frecuencia.
+- Los cuadros que tardan más de 16,95 ms en emularse están solo en el arranque (primeros ~50).
+
 - [ ] Hito 3: online con código de sala (Cloudflare + STUN + perforación de NAT)
 - [ ] Hito 5: relay, otras revisiones probadas, inglés, firma del exe
 
