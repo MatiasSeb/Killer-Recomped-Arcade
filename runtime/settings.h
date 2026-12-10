@@ -2,6 +2,7 @@
 // Los comparten el menú F10 y el launcher.
 #pragma once
 #include "config.h"
+#include "ui/strings.h"
 #include <SDL3/SDL.h>
 #include <cstdint>
 #include <string>
@@ -31,6 +32,11 @@ struct PlayerMap {
     bool uses_pad() const { return device != InputDevice::Keyboard; }
 };
 
+// Tablas de monedas de la placa (DIP 0x3E00, nombres de MAME). "Free Play" va aparte (free_play).
+struct CoinageOption { uint32_t bits; const char* name; };
+extern const CoinageOption kCoinage[];
+extern const int kCoinageCount;
+
 // DIP switches del juego (sección [game]).
 struct GameDips {
     int blood_level = 3;                // 0 nada .. 3 alta
@@ -46,6 +52,7 @@ struct Settings {
     int display = 0;                    // monitor (0 = principal; posición en SDL_GetDisplays)
     int deadzone = 12000;
     bool check_updates = true;          // [launcher] avisar si hay versión nueva en GitHub
+    std::string language = "auto";      // [launcher] language = auto | es | en
     GameDips game;
     PlayerMap players[2];
 
@@ -61,6 +68,7 @@ struct Settings {
     Capture capture(const SDL_Event& e, int player, int button, const std::vector<SDL_Gamepad*>& pads);
 
     SDL_DisplayID display_id() const;                 // el monitor elegido, o el principal si ya no está
+    void apply_language() const;                      // set_language() según `language` y el sistema
     static constexpr uint64_t kHoldCancelNs = 1000000000ull;   // 1 s
     std::string key_label(int p, int b) const;        // "-" si no hay
     std::string pad_label(int p, int b) const;        // "-" si no hay; "+eje" para gatillos

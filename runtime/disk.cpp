@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 
 static bool read_file_prefix(const std::string& path, std::vector<uint8_t>& out, size_t n, uint64_t* size) {
     FILE* f = fopen_u(path_from_utf8(path), "rb");
@@ -101,11 +102,16 @@ bool Disk::write(uint32_t lba, const uint8_t* in) {
 
 bool Disk::flush_overlay() {
     if (!overlay_dirty_ || overlay_path_.empty()) return true;
-    FILE* o = fopen_u(path_from_utf8(overlay_path_), "wb");
+    // a un .tmp y luego encima: si el programa se cierra a mitad, el overlay anterior sigue entero
+    std::string tmp = overlay_path_ + ".tmp";
+    FILE* o = fopen_u(path_from_utf8(tmp), "wb");
     if (!o) return false;
-    fwrite("KI1OVL01", 1, 8, o);
-    for (auto& kv : overlay_) { fwrite(&kv.first, 4, 1, o); fwrite(kv.second.data(), 1, 512, o); }
-    fclose(o);
+    bool ok = fwrite("KI1OVL01", 1, 8, o) == 8;
+    for (auto& kv : overlay_) ok = ok && fwrite(&kv.first, 4, 1, o) == 1 && fwrite(kv.second.data(), 1, 512, o) == 512;
+    ok = fclose(o) == 0 && ok;
+    std::error_code ec;
+    if (ok) std::filesystem::rename(path_from_utf8(tmp), path_from_utf8(overlay_path_), ec);
+    if (!ok || ec) { std::filesystem::remove(path_from_utf8(tmp), ec); return false; }
     overlay_dirty_ = false;
     return true;
 }

@@ -121,6 +121,8 @@ void end_frame() {
 
 void toast(const std::string& msg) { g_toast = msg; g_toast_until = SDL_GetTicks() + (uint64_t)(kToastSeconds * 1000); }
 
+bool toast_visible() { return !g_toast.empty() && SDL_GetTicks() < g_toast_until; }
+
 void draw_toast() {
     if (g_toast.empty() || SDL_GetTicks() >= g_toast_until) return;
     ImDrawList* dl = ImGui::GetForegroundDrawList();

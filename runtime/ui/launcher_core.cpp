@@ -1,5 +1,6 @@
 #include "ui/launcher_core.h"
 #include "content/fsutil.h"
+#include "ui/strings.h"
 #include "embedded.h"
 #include <cstdio>
 
@@ -15,14 +16,14 @@ bool ensure_config(const fs::path& data_dir, std::string* err) {
     std::error_code ec;
     if (fs::exists(ini, ec)) return true;
     fs::create_directories(ini.parent_path(), ec);
-    if (ec) { if (err) *err = "no se pudo crear " + path_to_utf8(ini.parent_path()) + ": " + ec.message(); return false; }
+    if (ec) { if (err) *err = fmt(S::ErrCreate, path_to_utf8(ini.parent_path())) + ": " + ec.message(); return false; }
     fs::path tmp = ini; tmp += ".tmp";
     FILE* f = fopen_u(tmp, "wb");
-    if (!f) { if (err) *err = "no se pudo escribir " + path_to_utf8(ini); return false; }
+    if (!f) { if (err) *err = fmt(S::ErrWrite, path_to_utf8(ini)); return false; }
     bool ok = fwrite(kGameExampleIni, 1, kGameExampleIniSize, f) == kGameExampleIniSize;
     ok = fclose(f) == 0 && ok;
     if (ok) fs::rename(tmp, ini, ec);
-    if (!ok || ec) { fs::remove(tmp, ec); if (err) *err = "no se pudo escribir " + path_to_utf8(ini); return false; }
+    if (!ok || ec) { fs::remove(tmp, ec); if (err) *err = fmt(S::ErrWrite, path_to_utf8(ini)); return false; }
     return true;
 }
 

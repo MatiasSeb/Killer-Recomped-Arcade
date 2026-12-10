@@ -255,6 +255,16 @@ bool Machine::load_state(const std::string& path) {
     return ok;
 }
 
+bool Machine::state_valid(const std::string& path) {
+    FILE* f = fopen_u(path_from_utf8(path), "rb");
+    if (!f) return false;
+    StateHeader h{};
+    bool ok = fread(&h, sizeof h, 1, f) == 1 && memcmp(h.magic, "KI1STATE", 8) == 0 && h.version == 2 &&
+              h.abi == KI_ABI_VERSION && h.cpu_size == sizeof(KiCpu);
+    fclose(f);
+    return ok;
+}
+
 // ------------------------------------------------------------------ captura para el recompilador
 bool Machine::dump_capture(const std::string& dir) {
     auto dump = [&](const std::string& name, const void* data, size_t n) {

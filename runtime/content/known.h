@@ -9,7 +9,7 @@ constexpr int kSoundParts = 8;
 struct KnownRom { Part part; const char* mame_name; const char* revision; bool tested; uint32_t crc; };
 const KnownRom* find_rom_by_crc(uint32_t crc);
 const char* part_file(Part p);      // "u98.bin", "u10.bin", ...
-const char* part_label(Part p);     // texto para la persona: "Programa (U98)", "Sonido U10", ...
+std::string part_label(Part p);     // texto para la persona: "Programa (U98)", "Sonido U10", ... (idioma actual)
 
 constexpr uint64_t kDiskBytes = 131076608ull;   // 256009 sectores de 512
 struct KnownDisk { const char* sha1; const char* origin; };

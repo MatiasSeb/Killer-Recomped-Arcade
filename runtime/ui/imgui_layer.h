@@ -15,4 +15,5 @@ void end_frame();
 void apply_style(float dpi_scale);
 void toast(const std::string& msg);              // aviso verde al pie, 2,5 s
 void draw_toast();
+bool toast_visible();
 }

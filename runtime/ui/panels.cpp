@@ -164,6 +164,18 @@ void operator_dips(Settings& s) {
     row_label(tr(S::DemoSounds));     yes_no("##demo", &s.game.demo_sounds);
     row_label(tr(S::Warning));        yes_no("##warn", &s.game.warning);
     row_label(tr(S::FreePlay));       yes_no("##free", &s.game.free_play);
+    row_label(tr(S::Coinage));
+    ImGui::BeginDisabled(s.game.free_play);
+    {
+        int cur = 0;
+        for (int i = 0; i < kCoinageCount; ++i) if (kCoinage[i].bits == s.game.coinage_bits) cur = i;
+        if (ImGui::BeginCombo("##coin", kCoinage[cur].name)) {
+            for (int i = 0; i < kCoinageCount; ++i)
+                if (ImGui::Selectable(kCoinage[i].name, i == cur)) s.game.coinage_bits = kCoinage[i].bits;
+            ImGui::EndCombo();
+        }
+    }
+    ImGui::EndDisabled();
     end_rows();
 }
 

@@ -116,6 +116,13 @@ function Step-Ui {
     $env:KI_MENU_SHOT = "300:$out\f10_grande"; $env:KI_MENU_SHOT_SIZE = "1600x900"
     Invoke-Checked "$Root\build\ki1.exe" @("--data", $ok, "--frames", "310")
     Remove-Item Env:KI_MENU_SHOT, Env:KI_MENU_SHOT_SIZE
+    # en inglés
+    $env:KI_LANG = "en"
+    $env:KI_LAUNCHER_SHOT = "$out\en_vacio"; Invoke-Checked "$Root\build\ki1.exe" @("--launcher", "--data", "$out\sin_datos_en")
+    $env:KI_LAUNCHER_SHOT = "$out\en_launcher"; Invoke-Checked "$Root\build\ki1.exe" @("--launcher", "--data", $ok)
+    Remove-Item Env:KI_LAUNCHER_SHOT
+    $env:KI_MENU_SHOT = "300:$out\en_f10"; Invoke-Checked "$Root\build\ki1.exe" @("--data", $ok, "--frames", "310")
+    Remove-Item Env:KI_MENU_SHOT, Env:KI_LANG
     Push-Location $Root
     try {
         Invoke-Checked "$Root\build\ki1.exe" @("--headless", "--sessions", "2", "--input-script", "tests\vs_smoke.txt", "--frames", "2750", "--screenshot", "2750", "$out\sesion.png")

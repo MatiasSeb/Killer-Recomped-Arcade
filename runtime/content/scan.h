@@ -27,7 +27,8 @@ struct DiskHit {
 struct ScanIssue { std::string where; std::string message; };
 
 struct ScanResult {
-    std::optional<RomHit> program;
+    std::optional<RomHit> program;    // la versión que se usará (la probada si hay varias)
+    std::vector<RomHit> programs;      // todas las versiones del programa encontradas (sin repetir)
     std::map<Part, RomHit> sound;
     std::optional<DiskHit> disk;
     std::vector<std::string> unknown_512k;

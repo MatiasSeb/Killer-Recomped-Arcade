@@ -89,6 +89,18 @@ private:
     void present(const uint16_t* fb);
     void save_screenshot(const uint16_t* fb, const std::string& path);
     std::string state_path(int slot) const { return saves_dir_ + "/ki1_slot" + std::to_string(slot) + ".state"; }
+    std::string thumb_path(int slot) const { return saves_dir_ + "/ki1_slot" + std::to_string(slot) + ".png"; }
+    // Ranuras de savestate (0-9; a la persona se le muestran 1-10) con miniatura en el menú.
+    static constexpr int kSlots = 10;
+    struct SlotView { SDL_Texture* tex = nullptr; bool exists = false; std::string when; bool loaded = false; };
+    SlotView slots_[kSlots];
+    void refresh_slot(int s);
+    void free_slots();
+    bool save_slot(int s);
+    bool load_slot(int s, FrameAction& act);
+    void slots_tab(FrameAction& act);
+    void autosave_settings();
+    uint64_t last_disk_flush_ = 0;
 
     // Grabación / reproducción de entradas. Formato binario: "KI1INPUT" + por frame {u64 frame, u32 p1, u32 p2, u32 test}
     struct ScriptLine { uint64_t from, to; uint32_t p1, p2; };
@@ -202,7 +214,7 @@ bool Host::init(const Ini& ini, const Options& o, std::string* err, SDL_Window* 
     auto make_dir = [&](const fs::path& d) {
         std::error_code ec;
         fs::create_directories(d, ec);
-        if (ec) *err = "no se pudo crear la carpeta " + path_to_utf8(d) + ": " + ec.message();
+        if (ec) *err = fmt(S::ErrMakeDir, path_to_utf8(d)) + ": " + ec.message();
         return !ec;
     };
     if (opt.data_dir.empty() && (!make_dir(path_from_utf8(saves_dir_)) || !make_dir(path_from_utf8(capture_dir_)))) return false;
@@ -219,7 +231,7 @@ bool Host::init(const Ini& ini, const Options& o, std::string* err, SDL_Window* 
         // Carpeta de datos (ki_tool import): manda sobre [paths] de game.ini.
         Library lib;
         if (!load_library(path_from_utf8(opt.data_dir), &lib, err)) return false;
-        if (!lib.complete()) { *err = "la biblioteca de " + opt.data_dir + " está incompleta: usa ki_tool import"; return false; }
+        if (!lib.complete()) { *err = fmt(S::ErrIncompleteLib, opt.data_dir); return false; }
         mp.rom = path_to_utf8(lib.rom());
         mp.disk = path_to_utf8(lib.disk());
         saves_dir_ = path_to_utf8(lib.saves());
@@ -231,6 +243,7 @@ bool Host::init(const Ini& ini, const Options& o, std::string* err, SDL_Window* 
     }
 
     set_.load(ini);
+    set_.apply_language();
     machine.set_dsw(set_.dsw());
     machine.set_sound_status_high(ini.flag("sound.status_high", true));
     pace_ = set_.pace;
@@ -358,13 +371,11 @@ void Host::handle_event(const SDL_Event& e, FrameAction& act) {
         case SDL_SCANCODE_ESCAPE: act = FrameAction::Quit; break;
         case SDL_SCANCODE_F10: open_menu(); break;
         case SDL_SCANCODE_F1: test_switch_ = !test_switch_; fprintf(stderr, "[ui] test switch %s\n", test_switch_ ? "ON" : "OFF"); break;
-        case SDL_SCANCODE_F3: act = FrameAction::Reset; break;
-        case SDL_SCANCODE_F5:
-            fprintf(stderr, machine.save_state(state_path(slot_)) ? "[state] guardado slot %d\n" : "[state] error al guardar slot %d\n", slot_);
-            break;
-        case SDL_SCANCODE_F7: slot_ = (slot_ + 1) % 10; fprintf(stderr, "[state] slot %d\n", slot_); break;
+        case SDL_SCANCODE_F3: machine.set_dsw(set_.dsw()); act = FrameAction::Reset; break;
+        case SDL_SCANCODE_F5: save_slot(slot_); break;
+        case SDL_SCANCODE_F7: slot_ = (slot_ + 1) % kSlots; ui::toast(fmt(S::SlotSelected, slot_ + 1)); break;
         case SDL_SCANCODE_F8: machine.dump_capture(capture_dir_); break;
-        case SDL_SCANCODE_F9: machine.request_load(state_path(slot_)); act = FrameAction::LoadState; break;
+        case SDL_SCANCODE_F9: load_slot(slot_, act); break;
         case SDL_SCANCODE_F11:
             set_.fullscreen = !set_.fullscreen;
             SDL_SetWindowFullscreen(win_, set_.fullscreen);
@@ -424,6 +435,18 @@ void Host::menu_draw() {
             panels::controls(menu_ctx_);
             ImGui::EndTabItem();
         }
+        if (ImGui::BeginTabItem(tr(S::TabGame), nullptr, menu_.force_tab == 2 ? ImGuiTabItemFlags_SetSelected : 0)) {
+            ImGui::PushTextWrapPos(0);
+            ImGui::TextColored(ui::kHelp, "%s", tr(S::DipsOnReset));
+            ImGui::PopTextWrapPos();
+            panels::operator_dips(set_);
+            if (ImGui::Button(tr(S::ApplyAndReset))) { machine.set_dsw(set_.dsw()); menu_act_ = FrameAction::Reset; menu_.open = false; }
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem(tr(S::TabSaves), nullptr, menu_.force_tab == 3 ? ImGuiTabItemFlags_SetSelected : 0)) {
+            slots_tab(menu_act_);
+            ImGui::EndTabItem();
+        }
         ImGui::EndTabBar();
     }
     menu_.force_tab = -1;
@@ -431,10 +454,7 @@ void Host::menu_draw() {
     ImGui::Separator();
     if (ImGui::Button(tr(S::BackToGame))) menu_.open = false;
     ImGui::SameLine();
-    if (ImGui::Button(tr(S::SaveIni)))
-        ui::toast(set_.save(ini_path_) ? std::string(tr(S::SavedIn)) + path_to_utf8(path_from_utf8(ini_path_).filename()) : tr(S::SaveFailed));
-    ImGui::SameLine();
-    if (ImGui::Button(tr(S::ResetGame))) { menu_act_ = FrameAction::Reset; menu_.open = false; }
+    if (ImGui::Button(tr(S::ResetGame))) { machine.set_dsw(set_.dsw()); menu_act_ = FrameAction::Reset; menu_.open = false; }
     if (opt.from_launcher) {
         ImGui::SameLine();
         if (ImGui::Button(tr(S::QuitToLauncher))) { menu_act_ = FrameAction::Quit; menu_.open = false; }
@@ -451,6 +471,89 @@ void Host::menu_draw() {
     if (menu_ctx_.display_changed) panels::apply_display(win_, set_);
     if (menu_ctx_.volume_changed && audio_) SDL_SetAudioStreamGain(audio_, set_.volume / 100.0f);
     menu_ctx_.fullscreen_changed = menu_ctx_.video_changed = menu_ctx_.volume_changed = menu_ctx_.display_changed = false;
+}
+
+// ------------------------------------------------------------------ ranuras de savestate
+void Host::refresh_slot(int s) {
+    SlotView& v = slots_[s];
+    if (v.tex) { SDL_DestroyTexture(v.tex); v.tex = nullptr; }
+    v.loaded = true;
+    v.exists = Machine::state_valid(state_path(s));
+    v.when.clear();
+    if (!v.exists) return;
+    SDL_PathInfo info;
+    if (SDL_GetPathInfo(state_path(s).c_str(), &info)) {
+        SDL_DateTime dt;
+        if (SDL_TimeToDateTime(info.modify_time, &dt, true)) {
+            char b[32];
+            snprintf(b, sizeof b, "%04d-%02d-%02d %02d:%02d", dt.year, dt.month, dt.day, dt.hour, dt.minute);
+            v.when = b;
+        }
+    }
+    if (ren_) if (SDL_Surface* img = SDL_LoadPNG(thumb_path(s).c_str())) {
+        v.tex = SDL_CreateTextureFromSurface(ren_, img);
+        if (v.tex) SDL_SetTextureScaleMode(v.tex, SDL_SCALEMODE_LINEAR);
+        SDL_DestroySurface(img);
+    }
+}
+
+void Host::free_slots() {
+    for (auto& v : slots_) { if (v.tex) SDL_DestroyTexture(v.tex); v = SlotView{}; }
+}
+
+bool Host::save_slot(int s) {
+    bool ok = machine.save_state(state_path(s));
+    if (ok) save_screenshot(nullptr, thumb_path(s));
+    ui::toast(fmt(ok ? S::SlotSaved : S::SlotSaveFailed, s + 1));
+    fprintf(stderr, ok ? "[state] guardado slot %d\n" : "[state] error al guardar slot %d\n", s);
+    refresh_slot(s);
+    return ok;
+}
+
+bool Host::load_slot(int s, FrameAction& act) {
+    if (!Machine::state_valid(state_path(s))) { ui::toast(fmt(S::SlotLoadFailed, s + 1)); return false; }
+    machine.request_load(state_path(s));
+    act = FrameAction::LoadState;
+    ui::toast(fmt(S::SlotLoaded, s + 1));
+    return true;
+}
+
+void Host::slots_tab(FrameAction& act) {
+    ImGui::PushTextWrapPos(0);
+    ImGui::TextColored(ui::kHelp, "%s", tr(S::SavesHelp));
+    ImGui::PopTextWrapPos();
+    const float sc = ImGui::GetStyle().FontScaleDpi;
+    const float tw = 96 * sc, th = tw * KI_SCREEN_H / KI_SCREEN_W;
+    if (!ImGui::BeginTable("##slots", 2, ImGuiTableFlags_SizingStretchSame)) return;
+    for (int s = 0; s < kSlots; ++s) {
+        if (!slots_[s].loaded) refresh_slot(s);
+        const SlotView& v = slots_[s];
+        ImGui::TableNextColumn();
+        ImGui::PushID(s);
+        ImVec2 p = ImGui::GetCursorScreenPos();
+        if (v.tex) ImGui::Image(ImTextureRef((ImTextureID)(intptr_t)v.tex), ImVec2(tw, th));
+        else {
+            ImGui::GetWindowDrawList()->AddRectFilled(p, ImVec2(p.x + tw, p.y + th), ImGui::GetColorU32(ImGuiCol_FrameBg));
+            ImGui::Dummy(ImVec2(tw, th));
+        }
+        ImGui::SameLine();
+        ImGui::BeginGroup();
+        ImGui::TextColored(s == slot_ ? ui::kTitle : ui::kText, "%s", fmt(S::Slot, s + 1).c_str());
+        ImGui::TextColored(ui::kHelp, "%s", v.exists ? v.when.c_str() : tr(S::SlotEmpty));
+        if (ImGui::SmallButton(tr(S::SaveHere))) { slot_ = s; save_slot(s); }
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!v.exists);
+        if (ImGui::SmallButton(tr(S::LoadSlot))) { slot_ = s; if (load_slot(s, act)) menu_.open = false; }
+        ImGui::EndDisabled();
+        ImGui::EndGroup();
+        ImGui::PopID();
+    }
+    ImGui::EndTable();
+}
+
+void Host::autosave_settings() {
+    if (net_on_ || ini_path_.empty()) return;
+    if (!set_.save(ini_path_)) ui::toast(tr(S::SaveFailed));
 }
 
 // ------------------------------------------------------------------ video
@@ -489,6 +592,7 @@ void Host::present(const uint16_t* fb) {
         }
     }
     if (menu_.open) menu_draw();
+    else if (ui::ready() && ui::toast_visible()) { ui::begin_frame(); ui::draw_toast(); ui::end_frame(); }
     if (!render_shot_.empty()) {               // KI_MENU_SHOT: captura de la ventana (pruebas del menú)
         int lw, lh; SDL_RendererLogicalPresentation lm;          // leer la ventana entera, no solo el área 320x240
         SDL_GetRenderLogicalPresentation(ren_, &lw, &lh, &lm);
@@ -567,13 +671,18 @@ FrameAction Host::on_vblank(const uint16_t* fb, InputFrame& in) {
         else if (t - next_frame_ns_ > period * 4) next_frame_ns_ = t;
     } else next_frame_ns_ = SDL_GetTicksNS();
 
+    bool menu_seen = false;
     do {
         SDL_Event e;
         while (SDL_PollEvent(&e)) { if (menu_.open) menu_event(e, act); else handle_event(e, act); }
+        menu_seen = menu_seen || menu_.open;
         if (act != FrameAction::Continue) break;
         if (paused_ || menu_.open) { present(fb); SDL_Delay(16); next_frame_ns_ = SDL_GetTicksNS(); }
         if (menu_act_ != FrameAction::Continue) { act = menu_act_; menu_act_ = FrameAction::Continue; }
     } while (paused_ || menu_.open);
+    if (menu_seen && !menu_.open) autosave_settings();
+    // Auditorías y ajustes que el juego escribe en su disco: al archivo cada ~30 s (no solo al salir).
+    if (frame - last_disk_flush_ >= 1800) { machine.flush_disk(); last_disk_flush_ = frame; }
 
     if (!opt.headless) {
         const bool* ks = SDL_GetKeyboardState(nullptr);
@@ -602,6 +711,13 @@ FrameAction Host::on_vblank(const uint16_t* fb, InputFrame& in) {
             for (int i = 0; i < 3; ++i) present(fb);
             render_shot_ = base + "_ctrl.png"; present(fb);
             menu_ctx_.capture_button = -1;
+            menu_.force_tab = 2;
+            for (int i = 0; i < 3; ++i) present(fb);
+            render_shot_ = base + "_game_tab.png"; present(fb);
+            save_slot(kSlots - 1);                                       // una ranura con miniatura
+            menu_.force_tab = 3;
+            for (int i = 0; i < 3; ++i) present(fb);
+            render_shot_ = base + "_saves.png"; present(fb);
             menu_ = saved;
             render_shot_ = base + "_game.png"; present(fb);
         }
@@ -640,9 +756,10 @@ void Host::update_title(uint64_t frame, uint64_t now) {
         snprintf(t, sizeof t, "%s  |  %.1f fps  |  frame %llu  |  rollbacks %llu  |  %s", title_.c_str(), fps,
                  (unsigned long long)frame, (unsigned long long)net_.rollbacks(), net_status_.c_str());
     else
-        snprintf(t, sizeof t, "%s  |  %.1f fps  |  frame %llu  |  rec %llu / interp %llu  |  slot %d%s  |  F10: ajustes",
+        snprintf(t, sizeof t, "%s  |  %.1f fps  |  frame %llu  |  rec %llu / interp %llu  |  %s%s  |  %s",
                  title_.c_str(), fps, (unsigned long long)frame, (unsigned long long)ki_rec_stat_rec_calls(),
-                 (unsigned long long)ki_rec_stat_interp_calls(), slot_, test_switch_ ? "  |  TEST" : "");
+                 (unsigned long long)ki_rec_stat_interp_calls(), fmt(S::TitleSlot, slot_ + 1).c_str(),
+                 test_switch_ ? "  |  TEST" : "", tr(S::TitleHint));
     if (win_) SDL_SetWindowTitle(win_, t);
     else fprintf(stderr, "%s\n", t);
     fps_t0_ = now; fps_frames_ = 0;
@@ -680,7 +797,7 @@ bool Host::start_net(std::string* err) {
     if (!net_.start(opt.net, build, &dsw, &opdata, std::move(h), err)) return false;
     machine.set_dsw(dsw);                          // el invitado usa los DIPs del anfitrión
     // ...y su zona de operador del disco (el anfitrión se la impone también a sí mismo: simetría).
-    if (!opt.net.local_test && !machine.set_operator_blob(opdata)) { *err = "no se pudo aplicar la zona de operador"; return false; }
+    if (!opt.net.local_test && !machine.set_operator_blob(opdata)) { *err = tr(S::ErrOperatorZone); return false; }
     net_on_ = true;
     next_frame_ns_ = SDL_GetTicksNS();
     return true;
@@ -739,6 +856,8 @@ void Host::shutdown() {
     wav_.close();
     if (rec_file_) { fclose(rec_file_); rec_file_ = nullptr; }
     if (rep_file_) { fclose(rep_file_); rep_file_ = nullptr; }
+    if (!opt.headless) autosave_settings();          // p. ej. F11 (pantalla completa) durante la partida
+    free_slots();
     if (audio_) { SDL_DestroyAudioStream(audio_); audio_ = nullptr; }
     for (auto* g : pads_) SDL_CloseGamepad(g);
     pads_.clear();

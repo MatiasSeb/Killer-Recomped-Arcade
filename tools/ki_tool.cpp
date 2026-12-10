@@ -58,7 +58,7 @@ static int cmd_verify(const fs::path& root) {
             const KnownRom* hit = nullptr;
             hit = find_rom_by_crc(crc);
             if (hit) {
-                printf("  OK   %-14s CRC %08x = %s (%s)\n", name.c_str(), crc, hit->mame_name, (std::string(part_label(hit->part)) + " " + hit->revision).c_str());
+                printf("  OK   %-14s CRC %08x = %s (%s)\n", name.c_str(), crc, hit->mame_name, (part_label(hit->part) + " " + hit->revision).c_str());
                 ++ok;
                 if (hit->part == Part::Program) have_rom = true; else ++dcs;
             } else {
@@ -216,9 +216,9 @@ static int cmd_import(int argc, char** argv) {
     auto line = [](bool ok, const std::string& what, const std::string& detail) {
         printf("  [%s] %-16s %s\n", ok ? " OK " : "FALTA", what.c_str(), detail.c_str());
     };
-    if (s.program) line(true, part_label(Part::Program), std::string("versión ") + s.program->rom->revision +
+    if (s.program) line(true, part_label(Part::Program).c_str(), std::string("versión ") + s.program->rom->revision +
                         (s.program->rom->tested ? "" : " (no probada)") + "  <- " + s.program->from.where);
-    for (Part p : s.missing()) line(false, part_label(p), std::string("suele llamarse ") + (p == Part::Program ? "ki-l15d.u98" : std::string(part_file(p)).substr(0, 3) + "-l1"));
+    for (Part p : s.missing()) line(false, part_label(p).c_str(), std::string("suele llamarse ") + (p == Part::Program ? "ki-l15d.u98" : std::string(part_file(p)).substr(0, 3) + "-l1"));
     int nsound = (int)s.sound.size();
     if (nsound) line(nsound == kSoundParts, "Sonido", std::to_string(nsound) + " de " + std::to_string(kSoundParts) + " ROMs");
     if (s.disk) line(true, "Disco", std::string(s.disk->known ? s.disk->known->origin : "reconocido por tamaño") + "  <- " + s.disk->from.where);
@@ -230,7 +230,7 @@ static int cmd_import(int argc, char** argv) {
     printf("Copiando a %s ...\n", path_to_utf8(data).c_str());
     if (!install(s, data, &lib, &err)) { fprintf(stderr, "Error: %s\n", err.c_str()); return 1; }
     if (lib.complete()) {
-        printf("Listo: %s\n  programa %s, disco: %s\n", path_to_utf8(data).c_str(), lib.program_revision.c_str(), lib.disk_origin.c_str());
+        printf("Listo: %s\n  programa %s, disco: %s\n", path_to_utf8(data).c_str(), lib.program_revision.c_str(), disk_origin_text(lib).c_str());
         return 0;
     }
     std::string falta;

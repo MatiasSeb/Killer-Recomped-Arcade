@@ -4,6 +4,7 @@
 #include "fsutil.h"
 #include "hash.h"
 #include "zip_reader.h"
+#include "ui/strings.h"
 #include <cstring>
 #include <nlohmann/json.hpp>
 
@@ -18,9 +19,9 @@ std::string hex32(uint32_t v) { char b[9]; snprintf(b, sizeof b, "%08x", v); ret
 
 bool write_file(const fs::path& p, const uint8_t* d, size_t n, std::string* err) {
     FILE* f = fopen_u(p, "wb");
-    if (!f) { *err = "no se pudo escribir " + path_to_utf8(p); return false; }
+    if (!f) { *err = fmt(S::ErrWrite, path_to_utf8(p)); return false; }
     size_t w = fwrite(d, 1, n, f);
-    if (fclose(f) != 0 || w != n) { *err = "no se pudo escribir " + path_to_utf8(p) + " (¿disco lleno?)"; return false; }
+    if (fclose(f) != 0 || w != n) { *err = fmt(S::ErrDiskFull, path_to_utf8(p)); return false; }
     return true;
 }
 
@@ -30,7 +31,7 @@ bool write_atomic(const fs::path& p, const uint8_t* d, size_t n, std::string* er
     if (!write_file(tmp, d, n, err)) return false;
     std::error_code ec;
     fs::rename(tmp, p, ec);
-    if (ec) { *err = "no se pudo reemplazar " + path_to_utf8(p) + ": " + ec.message(); return false; }
+    if (ec) { *err = fmt(S::ErrReplace, path_to_utf8(p)) + ": " + ec.message(); return false; }
     return true;
 }
 
@@ -40,16 +41,16 @@ bool read_found(const Found& f, uint64_t offset, uint64_t size, std::vector<uint
         if (!z.open(f.container, err)) return false;
         for (size_t i = 0; i < z.entries().size(); ++i)
             if (z.entries()[i].name == f.entry) return z.extract(i, out, err);
-        *err = f.where + ": ya no está en el zip";
+        *err = fmt(S::ErrGoneFromZip, f.where);
         return false;
     }
     FILE* fp = fopen_u(f.container, "rb");
-    if (!fp) { *err = "no se pudo abrir " + f.where; return false; }
+    if (!fp) { *err = fmt(S::ErrOpen, f.where); return false; }
     out.resize((size_t)size);
     _fseeki64(fp, (long long)offset, SEEK_SET);
     size_t got = fread(out.data(), 1, out.size(), fp);
     fclose(fp);
-    if (got != out.size()) { *err = f.where + ": no se pudo leer entero"; return false; }
+    if (got != out.size()) { *err = fmt(S::ErrReadAll, f.where); return false; }
     return true;
 }
 
@@ -81,6 +82,8 @@ json to_json(const Library& l) {
     j["format"] = 1;
     j["content_version"] = l.content_version;
     if (!l.program_crc.empty()) j["program"] = {{"revision", l.program_revision}, {"tested", l.program_tested}, {"crc", l.program_crc}};
+    j["programs"] = json::array();
+    for (auto& p : l.programs) j["programs"].push_back({{"revision", p.revision}, {"tested", p.tested}, {"crc", p.crc}});
     j["sound"] = json::object();
     for (auto& [k, v] : l.sound_crc) j["sound"][k] = v;
     if (!l.disk_sha1.empty()) j["disk"] = {{"origin", l.disk_origin}, {"sha1", l.disk_sha1}};
@@ -109,13 +112,13 @@ bool load_library(const fs::path& data_dir, Library* out, std::string* err) {
     fs::path p = data_dir / "library.json";
     std::vector<uint8_t> raw;
     FILE* f = fopen_u(p, "rb");
-    if (!f) { *err = "no hay biblioteca en " + path_to_utf8(data_dir) + ": usa ki_tool import"; return false; }
+    if (!f) { *err = fmt(S::ErrNoLibrary, path_to_utf8(data_dir)); return false; }
     uint8_t buf[4096]; size_t n;
     while ((n = fread(buf, 1, sizeof buf, f)) > 0) raw.insert(raw.end(), buf, buf + n);
     fclose(f);
     json j = json::parse(raw.begin(), raw.end(), nullptr, false);
     if (j.is_discarded() || !j.is_object() || j.value("format", 0) != 1) {
-        *err = path_to_utf8(p) + " está dañado: vuelve a importar con ki_tool import";
+        *err = fmt(S::ErrDamagedLibrary, path_to_utf8(p));
         return false;
     }
     Library l;
@@ -127,6 +130,13 @@ bool load_library(const fs::path& data_dir, Library* out, std::string* err) {
         l.program_tested = pj.value("tested", false);
         l.program_crc = pj.value("crc", "");
     }
+    if (j.contains("programs") && j["programs"].is_array())
+        for (auto& pj : j["programs"])
+            if (pj.is_object()) l.programs.push_back({pj.value("revision", ""), pj.value("tested", false), pj.value("crc", "")});
+    // bibliotecas de antes (sin "programs"): la versión activa es la única disponible
+    bool have_active = false;
+    for (auto& p : l.programs) have_active = have_active || p.crc == l.program_crc;
+    if (!have_active && !l.program_crc.empty()) l.programs.insert(l.programs.begin(), {l.program_revision, l.program_tested, l.program_crc});
     if (j.contains("sound") && j["sound"].is_object())
         for (auto& [k, v] : j["sound"].items()) if (v.is_string()) l.sound_crc[k] = v.get<std::string>();
     if (j.contains("disk")) {
@@ -139,11 +149,11 @@ bool load_library(const fs::path& data_dir, Library* out, std::string* err) {
 
 bool install(const ScanResult& s, const fs::path& data_dir, Library* out, std::string* err,
              std::function<void(const char*, double)> progress) {
-    if (!s.program && s.sound.empty() && !s.disk) { *err = "no se encontró ninguna pieza de Killer Instinct"; return false; }
+    if (!s.program && s.sound.empty() && !s.disk) { *err = tr(S::ErrNoPieces); return false; }
     std::error_code ec;
-    for (const char* sub : {"roms", "disk", "config", "saves"}) {
+    for (const char* sub : {"roms", "roms/programs", "disk", "config", "saves"}) {
         fs::create_directories(data_dir / sub, ec);
-        if (ec) { *err = "no se pudo crear " + path_to_utf8(data_dir / sub) + ": " + ec.message(); return false; }
+        if (ec) { *err = fmt(S::ErrCreate, path_to_utf8(data_dir / sub)) + ": " + ec.message(); return false; }
     }
 
     Library lib;
@@ -151,15 +161,32 @@ bool install(const ScanResult& s, const fs::path& data_dir, Library* out, std::s
     if (!load_library(data_dir, &lib, &ignore)) lib = Library{};
     lib.root = data_dir;
 
+    auto read_rom = [&](const RomHit& h, std::vector<uint8_t>& d) -> bool {
+        if (!read_found(h.from, 0, 524288, d, err)) return false;
+        if (d.size() != 524288 || crc32(d.data(), d.size()) != h.rom->crc) { *err = fmt(S::ErrChanged, h.from.where); return false; }
+        return true;
+    };
     auto copy_rom = [&](const RomHit& h) -> bool {
         std::vector<uint8_t> d;
-        if (!read_found(h.from, 0, 524288, d, err)) return false;
-        if (d.size() != 524288 || crc32(d.data(), d.size()) != h.rom->crc) { *err = h.from.where + ": cambió o está dañado"; return false; }
-        return write_atomic(data_dir / "roms" / part_file(h.rom->part), d.data(), d.size(), err);
+        return read_rom(h, d) && write_atomic(data_dir / "roms" / part_file(h.rom->part), d.data(), d.size(), err);
+    };
+    auto add_program = [&](const KnownRom* k) {
+        for (auto& p : lib.programs) if (p.crc == hex32(k->crc)) return;
+        lib.programs.push_back({k->revision, k->tested, hex32(k->crc)});
     };
     if (progress) progress("roms", 0);
+    // Cada versión del programa queda guardada aparte para poder cambiar de una a otra después.
+    for (auto& h : s.programs) {
+        std::vector<uint8_t> d;
+        if (!read_rom(h, d) || !write_atomic(data_dir / "roms" / "programs" / (hex32(h.rom->crc) + ".bin"), d.data(), d.size(), err)) return false;
+        add_program(h.rom);
+    }
     if (s.program) {
+        // la versión que estaba activa se conserva entre las disponibles
+        if (!lib.program_crc.empty() && fs::exists(lib.rom(), ec) && !fs::exists(data_dir / "roms" / "programs" / (lib.program_crc + ".bin"), ec))
+            fs::copy_file(lib.rom(), data_dir / "roms" / "programs" / (lib.program_crc + ".bin"), ec);
         if (!copy_rom(*s.program)) return false;
+        add_program(s.program->rom);
         lib.program_revision = s.program->rom->revision;
         lib.program_tested = s.program->rom->tested;
         lib.program_crc = hex32(s.program->rom->crc);
@@ -186,7 +213,7 @@ bool install(const ScanResult& s, const fs::path& data_dir, Library* out, std::s
             return false;
         }
         if (raw.size() != kDiskBytes || memcmp(raw.data(), "Killer Instinct", 15) != 0) {
-            *err = s.disk->from.where + ": no parece el disco de Killer Instinct";
+            *err = fmt(S::ErrNotKiDisk, s.disk->from.where);
             return false;
         }
         Sha1 h; h.update(raw.data(), raw.size());
@@ -198,14 +225,49 @@ bool install(const ScanResult& s, const fs::path& data_dir, Library* out, std::s
             fs::path bak = data_dir / "disk" / "ki.ovl.bak";
             fs::remove(bak, ec);
             fs::rename(lib.overlay(), bak, ec);
-            if (ec) { *err = "no se pudo apartar " + path_to_utf8(lib.overlay()) + ": " + ec.message(); return false; }
+            if (ec) { *err = fmt(S::ErrSetAside, path_to_utf8(lib.overlay())) + ": " + ec.message(); return false; }
         }
         const KnownDisk* k = find_disk_by_sha1(sha);
         lib.disk_sha1 = sha;
-        lib.disk_origin = k ? k->origin : "desconocido (no verificado)";
+        lib.disk_origin = k ? k->origin : "";     // vacío = no reconocido (se muestra traducido)
     }
 
     if (!save()) return false;
     *out = lib;
     return true;
+}
+
+bool select_program(const fs::path& data_dir, const std::string& crc, Library* out, std::string* err) {
+    Library lib;
+    if (!load_library(data_dir, &lib, err)) return false;
+    const ProgramInfo* want = nullptr;
+    for (auto& p : lib.programs) if (p.crc == crc) want = &p;
+    if (!want) { *err = tr(S::ErrNoProgram); return false; }
+    if (crc != lib.program_crc) {
+        std::error_code ec;
+        fs::create_directories(data_dir / "roms" / "programs", ec);
+        // la activa de una biblioteca vieja todavía no tiene copia aparte
+        if (!fs::exists(data_dir / "roms" / "programs" / (lib.program_crc + ".bin"), ec))
+            fs::copy_file(lib.rom(), data_dir / "roms" / "programs" / (lib.program_crc + ".bin"), ec);
+        std::vector<uint8_t> d;
+        FILE* f = fopen_u(data_dir / "roms" / "programs" / (crc + ".bin"), "rb");
+        if (!f) { *err = tr(S::ErrNoProgram); return false; }
+        d.resize(524288);
+        size_t got = fread(d.data(), 1, d.size(), f);
+        fclose(f);
+        if (got != d.size() || hex32(crc32(d.data(), d.size())) != crc) { *err = fmt(S::ErrChanged, crc + ".bin"); return false; }
+        if (!write_atomic(lib.rom(), d.data(), d.size(), err)) return false;
+        lib.program_revision = want->revision;
+        lib.program_tested = want->tested;
+        lib.program_crc = crc;
+        std::string js = to_json(lib).dump(2) + "\n";
+        if (!write_atomic(data_dir / "library.json", (const uint8_t*)js.data(), js.size(), err)) return false;
+    }
+    *out = lib;
+    return true;
+}
+
+std::string disk_origin_text(const Library& l) {
+    if (const KnownDisk* k = find_disk_by_sha1(l.disk_sha1)) return k->origin;
+    return tr(S::DiskUnknownOrigin);
 }

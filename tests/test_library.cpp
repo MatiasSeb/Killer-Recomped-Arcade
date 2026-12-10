@@ -104,3 +104,59 @@ TEST(portable_dir) {
     fs::path tmp2 = kt::temp_dir("noportable");
     CHECK(default_data_dir(tmp2).filename() == "KI1Recomp");
 }
+
+// 512 KB cuyos últimos 4 bytes se ajustan para dar el CRC32 pedido: así se prueba el cambio de
+// versión del programa sin tener esos volcados.
+static std::vector<uint8_t> forge_rom(uint32_t want, uint8_t fill) {
+    std::vector<uint8_t> d(524288, fill);
+    uint32_t table[256];
+    for (uint32_t i = 0; i < 256; ++i) { uint32_t c = i; for (int k = 0; k < 8; ++k) c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1; table[i] = c; }
+    uint8_t inv[256];
+    for (int i = 0; i < 256; ++i) inv[table[i] >> 24] = (uint8_t)i;
+    uint32_t state = crc32(d.data(), d.size() - 4) ^ 0xFFFFFFFFu;   // registro antes de los 4 bytes
+    uint32_t r = want ^ 0xFFFFFFFFu;
+    for (int i = 0; i < 4; ++i) { uint8_t idx = inv[r >> 24]; r = ((r ^ table[idx]) << 8) | idx; }
+    r ^= state;
+    for (int i = 0; i < 4; ++i) d[d.size() - 4 + i] = (uint8_t)(r >> (8 * i));
+    return d;
+}
+
+TEST(forge_rom_hits_crc) {
+    CHECK(crc32(forge_rom(0xafedb75fu, 1).data(), 524288) == 0xafedb75fu);
+    CHECK(crc32(forge_rom(0x65f7ea31u, 7).data(), 524288) == 0x65f7ea31u);
+}
+
+TEST(program_revisions_switch) {
+    fs::path src = kt::temp_dir("revs_src"), data = kt::temp_dir("revs_data");
+    auto put = [&](const char* name, uint32_t crc, uint8_t fill) {
+        auto d = forge_rom(crc, fill);
+        std::ofstream(src / name, std::ios::binary).write((const char*)d.data(), (std::streamsize)d.size());
+    };
+    put("ki-l14.u98", 0xafedb75fu, 1);     // L1.4
+    put("ki-l13.u98", 0x65f7ea31u, 2);     // L1.3
+    Library lib = install_ok({src}, data);
+    CHECK(lib.programs.size() == 2);
+    CHECK(!lib.program_crc.empty());
+    std::string other = lib.program_crc == "afedb75f" ? "65f7ea31" : "afedb75f";
+    Library after; std::string err;
+    CHECK(select_program(data, other, &after, &err));
+    CHECK(after.program_crc == other);
+    CHECK(after.program_revision == (other == "afedb75f" ? "L1.4" : "L1.3"));
+    std::vector<uint8_t> u98(524288);
+    FILE* f = fopen_u(data / "roms" / "u98.bin", "rb");
+    CHECK(f && fread(u98.data(), 1, u98.size(), f) == u98.size());
+    if (f) fclose(f);
+    char hex[9]; snprintf(hex, sizeof hex, "%08x", crc32(u98.data(), u98.size()));
+    CHECK(other == hex);
+    Library re; CHECK(load_library(data, &re, &err));
+    CHECK(re.program_crc == other && re.programs.size() == 2);
+    CHECK(!select_program(data, "12345678", &after, &err));
+}
+
+TEST(old_library_lists_active_program) {
+    fs::path data = kt::temp_dir("revs_old");
+    std::ofstream(data / "library.json") << R"({"format":1,"program":{"revision":"L1.5d","tested":true,"crc":"7b65ca3d"},"sound":{}})";
+    Library lib; std::string err;
+    CHECK(load_library(data, &lib, &err));
+    CHECK(lib.programs.size() == 1 && lib.programs[0].crc == "7b65ca3d");
+}

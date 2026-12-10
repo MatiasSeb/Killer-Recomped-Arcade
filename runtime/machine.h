@@ -55,6 +55,8 @@ public:
     void set_sound_status_high(bool v) { dcs_.set_status_high(v); }
     bool save_state(const std::string& path);
     bool load_state(const std::string& path);
+    static bool state_valid(const std::string& path);   // cabecera de savestate de esta versión
+    bool flush_disk() { return disk_.flush_overlay(); }  // auditorías y ajustes del juego al archivo
     void request_load(const std::string& path) { pending_load_ = path; }
 
     // Instantáneas en memoria para el rollback (se toman y restauran sólo dentro de on_vblank).

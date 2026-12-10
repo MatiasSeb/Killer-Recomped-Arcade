@@ -170,3 +170,42 @@ TEST(vsync_on_by_default) {
     CHECK(loaded(kExample).vsync);
     CHECK(!from_text("[video]\nvsync = 0\n").vsync);
 }
+
+TEST(language_roundtrip) {
+    CHECK(from_text("").language == "auto");
+    CHECK(from_text("[launcher]\nlanguage = EN\n").language == "en");
+    CHECK(from_text("[launcher]\nlanguage = klingon\n").language == "auto");
+    fs::path p = kt::temp_dir("set_lang") / "game.ini";
+    fs::copy_file(kExample, p);
+    Settings s = loaded(p);
+    s.language = "es";
+    CHECK(s.save(p.string()));
+    CHECK(loaded(p).language == "es");
+}
+
+TEST(coinage_used_without_free_play) {
+    Settings s = from_text("[game]\nfree_play = 0\ncoinage_bits = 0x2E00\n");
+    CHECK((s.dsw() & 0x3E00u) == 0x2E00u);            // German-1
+    s.game.free_play = true;
+    CHECK((s.dsw() & 0x3E00u) == 0x3000u);            // USA-Free Play
+}
+
+TEST(coinage_roundtrip) {
+    fs::path p = kt::temp_dir("set_coin") / "game.ini";
+    fs::copy_file(kExample, p);
+    Settings s = loaded(p);
+    s.game.free_play = false;
+    s.game.coinage_bits = 0x1C00;                     // French-2
+    CHECK(s.save(p.string()));
+    Settings r = loaded(p);
+    CHECK(!r.game.free_play && r.game.coinage_bits == 0x1C00u);
+}
+
+TEST(coinage_table_names_every_option) {
+    CHECK(kCoinageCount == 17);
+    for (int i = 0; i < kCoinageCount; ++i) {
+        CHECK(kCoinage[i].name && kCoinage[i].name[0]);
+        CHECK((kCoinage[i].bits & ~0x3E00u) == 0);
+        CHECK(kCoinage[i].bits != 0x3000u && kCoinage[i].bits != 0x2000u && kCoinage[i].bits != 0x1000u);   // gratis va aparte
+    }
+}

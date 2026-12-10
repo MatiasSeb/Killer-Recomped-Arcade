@@ -18,6 +18,14 @@ const char* const kDefaultKeysP2[B_COUNT] = {"Insert", "Home", "PageUp", "Delete
 const char* const kDefaultPad[B_COUNT] = {"x", "y", "rightshoulder", "a", "b", "+righttrigger",
                                           "dpup", "dpdown", "dpleft", "dpright", "start", "back"};
 
+const CoinageOption kCoinage[] = {
+    {0x3E00, "USA-1"}, {0x3C00, "USA-2"}, {0x3A00, "USA-3"}, {0x3800, "USA-4"}, {0x3400, "USA-9"},
+    {0x3200, "USA-10"}, {0x3600, "USA-ECA"},
+    {0x2E00, "German-1"}, {0x2C00, "German-2"}, {0x2A00, "German-3"}, {0x2800, "German-4"}, {0x2600, "German-ECA"},
+    {0x1E00, "French-1"}, {0x1C00, "French-2"}, {0x1A00, "French-3"}, {0x1800, "French-4"}, {0x1600, "French-ECA"},
+};
+const int kCoinageCount = (int)(sizeof kCoinage / sizeof kCoinage[0]);
+
 static PadBinding parse_pad(const std::string& s) {
     PadBinding b;
     if (!s.empty() && s[0] == '+') { b.is_axis = true; b.id = SDL_GetGamepadAxisFromString(s.c_str() + 1); }
@@ -48,6 +56,8 @@ void Settings::load(const Ini& ini) {
     display = std::max(0, ini.num("video.display", 0));
     deadzone = ini.num("pad.deadzone", 12000);
     check_updates = ini.flag("launcher.check_updates", true);
+    language = Ini::lower(ini.str("launcher.language", "auto"));
+    if (language != "es" && language != "en") language = "auto";
 
     game.blood_level = std::clamp(ini.num("game.blood_level", 3), 0, 3);
     game.blood_white = Ini::lower(ini.str("game.blood_color", "red")) == "white";
@@ -92,6 +102,17 @@ SDL_DisplayID Settings::display_id() const {
     return id ? id : SDL_GetPrimaryDisplay();
 }
 
+void Settings::apply_language() const {
+    std::vector<std::string> langs;
+    int n = 0;
+    if (SDL_Locale** loc = SDL_GetPreferredLocales(&n)) {
+        for (int i = 0; i < n; ++i) if (loc[i] && loc[i]->language) langs.push_back(loc[i]->language);
+        SDL_free(loc);
+    }
+    const char* force = getenv("KI_LANG");          // pruebas: forzar el idioma (es / en)
+    set_language(parse_language(force ? force : language, lang_from_locales(langs)));
+}
+
 std::string Settings::key_label(int p, int b) const {
     SDL_Scancode sc = players[p].keys[b];
     return sc == SDL_SCANCODE_UNKNOWN ? "-" : SDL_GetScancodeName(sc);
@@ -129,6 +150,7 @@ bool Settings::save(const std::string& ini_path) const {
     put_num("video.scanlines", scanlines, 0);
     put_num("video.display", display, 0);
     put_flag("launcher.check_updates", check_updates, true);
+    put("launcher.language", language, "auto");
     put_num("game.blood_level", game.blood_level, 3);
     if ((Ini::lower(cur.str("game.blood_color", "red")) == "white") != game.blood_white)
         kv.push_back({"game.blood_color", game.blood_white ? "white" : "red"});
@@ -136,6 +158,10 @@ bool Settings::save(const std::string& ini_path) const {
     put_flag("game.demo_sounds", game.demo_sounds, true);
     put_flag("game.display_warning", game.warning, true);
     put_flag("game.free_play", game.free_play, true);
+    if (((uint32_t)cur.num("game.coinage_bits", 0x3E00) & 0x3E00u) != game.coinage_bits) {
+        char hx[16]; snprintf(hx, sizeof hx, "0x%04X", game.coinage_bits);
+        kv.push_back({"game.coinage_bits", hx});
+    }
     put_num("pad.p1_index", players[0].pad_index, 0);
     put_num("pad.p2_index", players[1].pad_index, 1);
     for (int p = 0; p < 2; ++p) {

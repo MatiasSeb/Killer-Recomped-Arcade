@@ -4,6 +4,7 @@
 #include "fsutil.h"
 #include "hash.h"
 #include "zip_reader.h"
+#include "ui/strings.h"
 #include <algorithm>
 #include <cstring>
 #include <set>
@@ -33,11 +34,14 @@ struct Scanner {
             return;
         }
         if (k->part == Part::Program) {
+            bool seen = false;
+            for (auto& h : r.programs) seen = seen || h.rom == k;
+            if (!seen) r.programs.push_back(RomHit{k, from});
             if (!r.program) { r.program = RomHit{k, from}; return; }
             if (r.program->rom == k) return;   // el mismo, repetido
             const KnownRom* keep = r.program->rom->tested || !k->tested ? r.program->rom : k;
             if (keep == k) r.program = RomHit{k, from};
-            r.issues.push_back({from.where, std::string("hay dos versiones del programa; se usa ") + keep->revision});
+            r.issues.push_back({from.where, fmt(S::IssueTwoPrograms, keep->revision)});
             return;
         }
         r.sound.try_emplace(k->part, RomHit{k, from});
@@ -52,7 +56,7 @@ struct Scanner {
 
     void chd_header(const ChdInfo& info, Found from) {
         if (info.logical_bytes != kDiskBytes) {
-            r.issues.push_back({from.where, "es un CHD, pero no del disco de Killer Instinct"});
+            r.issues.push_back({from.where, tr(S::IssueNotKiChd)});
             return;
         }
         DiskHit d{DiskFormat::Chd, from, 0, info.raw_sha1, find_disk_by_sha1(info.raw_sha1)};
@@ -85,7 +89,7 @@ struct Scanner {
         if (ec) return;
         std::string where = path_to_utf8(p);
         FILE* f = fopen_u(p, "rb");
-        if (!f) { r.issues.push_back({where, "no se pudo abrir"}); return; }
+        if (!f) { r.issues.push_back({where, tr(S::IssueCantOpen)}); return; }
         uint8_t head[128] = {};
         size_t got = fread(head, 1, sizeof head, f);
         if (size == kRomBytes) {
@@ -93,7 +97,7 @@ struct Scanner {
             memcpy(d.data(), head, got);
             size_t rest = fread(d.data() + got, 1, kRomBytes - got, f);
             fclose(f);
-            if (got + rest != kRomBytes) { r.issues.push_back({where, "no se pudo leer entero"}); return; }
+            if (got + rest != kRomBytes) { r.issues.push_back({where, tr(S::IssueShortRead)}); return; }
             rom(crc32(d.data(), d.size()), Found{where, p, ""});
             return;
         }
@@ -120,14 +124,14 @@ struct Scanner {
     void input(const fs::path& p) {
         std::error_code ec;
         if (cancelled()) return;
-        if (!fs::exists(p, ec)) { r.issues.push_back({path_to_utf8(p), "no existe"}); return; }
+        if (!fs::exists(p, ec)) { r.issues.push_back({path_to_utf8(p), tr(S::IssueMissing)}); return; }
         if (!fs::is_directory(p, ec)) { file(p); return; }
         fs::recursive_directory_iterator it(p, fs::directory_options::skip_permission_denied, ec), end;
         for (; !ec && it != end && !cancelled(); it.increment(ec)) {
             std::error_code fe;   // un archivo que no se puede consultar no corta el recorrido
             if (it->is_regular_file(fe)) file(it->path());
         }
-        if (ec) r.issues.push_back({path_to_utf8(p), "no se pudo recorrer la carpeta entera: " + ec.message()});
+        if (ec) r.issues.push_back({path_to_utf8(p), fmt(S::IssueWalk, ec.message())});
     }
 };
 }  // namespace

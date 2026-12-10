@@ -74,6 +74,7 @@ struct Launcher::Impl {
         ini.load(path_to_utf8(config_path(data)));
         set = Settings{};
         set.load(ini);
+        set.apply_language();
         for (auto* g : pads) SDL_CloseGamepad(g);
         pads.clear();
         int n = 0;
@@ -145,13 +146,29 @@ struct Launcher::Impl {
                 if (k) detail = std::string(k->revision) + (k->tested ? "" : std::string(" ") + tr(S::NotTested));
                 else if (piece_in_lib(p)) detail = lib.program_revision + (lib.program_tested ? "" : std::string(" ") + tr(S::NotTested));
             }
-            row(part_label(p), piece_in_lib(p) || in_scan, detail);
+            row(part_label(p).c_str(), piece_in_lib(p) || in_scan, detail);
         }
         std::string dd;
         if (include_scan && disk_in_scan()) dd = job.scan_result().disk->from.where.empty() ? "" : path_to_utf8(fs::path(path_from_utf8(job.scan_result().disk->from.where)).filename());
-        else if (disk_in_lib()) dd = lib.disk_origin;
+        else if (disk_in_lib()) dd = disk_origin_text(lib);
         row(tr(S::Disk), disk_in_lib() || (include_scan && disk_in_scan()), dd);
         ImGui::EndTable();
+    }
+
+    // Idioma: "automático" sigue al de Windows. Cambia en el acto y se guarda.
+    void language_row() {
+        static const char* const ids[] = {"auto", "es", "en"};
+        const char* names[] = {tr(S::LangAuto), "Español", "English"};
+        int cur = 0;
+        for (int i = 0; i < 3; ++i) if (set.language == ids[i]) cur = i;
+        if (!panels::begin_rows("##lang")) return;
+        panels::row_label(tr(S::Language));
+        if (ImGui::BeginCombo("##langsel", names[cur])) {
+            for (int i = 0; i < 3; ++i)
+                if (ImGui::Selectable(names[i], i == cur)) { set.language = ids[i]; set.apply_language(); save(); }
+            ImGui::EndCombo();
+        }
+        panels::end_rows();
     }
 
     bool big_button(const char* label, bool enabled = true) {
@@ -176,6 +193,8 @@ struct Launcher::Impl {
         switch (screen) {
         case WizWelcome:
             ImGui::TextUnformatted(tr(S::WizWelcomeText));
+            ImGui::Spacing();
+            language_row();
             break;
         case WizFiles:
             ImGui::TextUnformatted(tr(S::WizFilesText));
@@ -229,10 +248,26 @@ struct Launcher::Impl {
         ImGui::Spacing();
         if (panels::begin_rows("##ver")) {
             panels::row_label(tr(S::ProgramVersion));
-            ImGui::TextColored(ui::kValue, "%s%s", lib.program_revision.c_str(), lib.program_tested ? "" : (std::string(" ") + tr(S::NotTested)).c_str());
+            auto rev_name = [](const std::string& rev, bool tested) { return rev + (tested ? "" : std::string(" ") + tr(S::NotTested)); };
+            if (lib.programs.size() > 1) {          // varias versiones importadas: se elige cuál jugar
+                if (ImGui::BeginCombo("##rev", rev_name(lib.program_revision, lib.program_tested).c_str())) {
+                    for (const ProgramInfo& p : lib.programs)
+                        if (ImGui::Selectable(rev_name(p.revision, p.tested).c_str(), p.crc == lib.program_crc) && p.crc != lib.program_crc) {
+                            std::string e;
+                            Library nl;
+                            if (select_program(data, p.crc, &nl, &e)) lib = nl; else ui::toast(e);
+                        }
+                    ImGui::EndCombo();
+                }
+            } else ImGui::TextColored(ui::kValue, "%s", rev_name(lib.program_revision, lib.program_tested).c_str());
             panels::row_label(tr(S::Disk));
-            ImGui::TextColored(ui::kValue, "%s", lib.disk_origin.c_str());
+            ImGui::TextColored(ui::kValue, "%s", disk_origin_text(lib).c_str());
             panels::end_rows();
+        }
+        if (ok && !lib.program_tested) {
+            ImGui::PushTextWrapPos(0);
+            ImGui::TextColored(ui::kCapture, "%s", tr(S::UntestedWarning));
+            ImGui::PopTextWrapPos();
         }
         ImGui::Spacing();
         ImGui::TextColored(ui::kTitle, "%s", tr(S::OperatorSettings));
@@ -297,14 +332,14 @@ struct Launcher::Impl {
         if (ImGui::Button(tr(S::ProjectPage))) SDL_OpenURL("https://github.com/" KI1_REPO);
         ImGui::SameLine();
         ImGui::Checkbox(tr(S::CheckUpdates), &set.check_updates);
+        language_row();
         ImGui::Spacing();
         ImGui::TextUnformatted(tr(S::AboutText));
         ImGui::Spacing();
         ImGui::TextColored(ui::kTitle, "%s", tr(S::Licenses));
         ImGui::Separator();
         for (const char* l : {"Dear ImGui — MIT", "Roboto — Apache-2.0", "SDL3 — zlib", "miniz — MIT", "libchdr — BSD-3-Clause",
-                              "nlohmann/json — MIT", "LZMA SDK — dominio público", "zstd — BSD-3-Clause",
-                              "MAME (comportamiento de la placa y del sonido DCS) — BSD-3-Clause"})
+                              "nlohmann/json — MIT", tr(S::LicLzma), "zstd — BSD-3-Clause", tr(S::LicMame)})
             ImGui::BulletText("%s", l);
         ImGui::PopTextWrapPos();
     }

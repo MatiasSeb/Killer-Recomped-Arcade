@@ -1,5 +1,6 @@
 // netplay.cpp — ver netplay.h.
 #include "netplay.h"
+#include "ui/strings.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cstdio>
@@ -74,12 +75,12 @@ public:
         if (!wsa) { WSADATA d; if (WSAStartup(MAKEWORD(2, 2), &d) != 0) { *err = "WSAStartup falló"; return false; } wsa = true; }
 #endif
         s_ = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-        if (s_ == INVALID_SOCKET) { *err = "no se pudo crear el socket UDP"; return false; }
+        if (s_ == INVALID_SOCKET) { *err = tr(S::NetSocket); return false; }
         sockaddr_in a{};
         a.sin_family = AF_INET;
         a.sin_addr.s_addr = htonl(INADDR_ANY);
         a.sin_port = htons((uint16_t)port);
-        if (bind(s_, (sockaddr*)&a, sizeof a) != 0) { *err = "no se pudo usar el puerto UDP " + std::to_string(port); return false; }
+        if (bind(s_, (sockaddr*)&a, sizeof a) != 0) { *err = fmt(S::NetPort, port); return false; }
 #ifdef _WIN32
         u_long nb = 1;
         ioctlsocket(s_, FIONBIO, &nb);
@@ -93,7 +94,7 @@ public:
         hints.ai_family = AF_INET;
         hints.ai_socktype = SOCK_DGRAM;
         if (getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &res) != 0 || !res) {
-            *err = "no se pudo resolver " + host;
+            *err = fmt(S::NetResolve, host);
             return false;
         }
         memcpy(&peer_, res->ai_addr, sizeof peer_);
@@ -201,11 +202,11 @@ bool NetSession::start(const NetConfig& cfg, uint64_t build_hash, uint32_t* dsw,
     std::vector<bool> have;
     uint64_t want_hash = 0;
     for (;;) {
-        if (!hooks_.pump_events()) { *err = "cancelado"; return false; }
+        if (!hooks_.pump_events()) { *err = tr(S::NetCancelled); return false; }
         uint64_t t = now_ms();
-        if (!hello_done && t - t0 > (uint64_t)cfg_.timeout_s * 1000) { *err = "nadie respondió (tiempo agotado)"; return false; }
+        if (!hello_done && t - t0 > (uint64_t)cfg_.timeout_s * 1000) { *err = tr(S::NetTimeout); return false; }
         if (hello_done && t - t_ack > kOpTimeoutMs) {
-            *err = cfg_.host ? "el invitado no confirmó los datos del disco (tiempo agotado)" : "no llegaron los datos del anfitrión";
+            *err = tr(cfg_.host ? S::NetGuestNoAck : S::NetNoHostData);
             return false;
         }
         if (!cfg_.host && !hello_done && t - last_hello > 200) {
@@ -237,7 +238,7 @@ bool NetSession::start(const NetConfig& cfg, uint64_t build_hash, uint32_t* dsw,
                 if (p.build != build_hash) {
                     r.type = PK_REJECT;
                     link_->send(r, kHeader);
-                    *err = "el rival usa otra versión del exe o datos del juego distintos (los dos deben usar la misma versión de Releases)";
+                    *err = tr(S::NetVersionMismatch);
                     return false;
                 }
                 r.type = PK_HELLO_ACK; r.build = build_hash; r.dsw = *dsw; r.delay = (uint32_t)cfg_.delay;
@@ -249,7 +250,7 @@ bool NetSession::start(const NetConfig& cfg, uint64_t build_hash, uint32_t* dsw,
             } else if (!cfg_.host && p.type == PK_HELLO_ACK && !hello_done) {
                 *dsw = p.dsw;
                 cfg_.delay = (int)p.delay;
-                if (p.hash_frame == 0 || p.hash_frame > 1u << 20) { *err = "el anfitrión mandó un tamaño de datos inválido"; return false; }
+                if (p.hash_frame == 0 || p.hash_frame > 1u << 20) { *err = tr(S::NetBadSize); return false; }
                 opdata->assign((size_t)p.hash_frame, 0);
                 have.assign((opdata->size() + kOpChunk - 1) / kOpChunk, false);
                 want_hash = p.hash;
@@ -262,12 +263,12 @@ bool NetSession::start(const NetConfig& cfg, uint64_t build_hash, uint32_t* dsw,
                 memcpy(opdata->data() + off, p.inputs, len);
                 have[off / kOpChunk] = true;
             } else if (!cfg_.host && p.type == PK_REJECT) {
-                *err = "el anfitrión rechazó la conexión: tienen distinta versión del exe o del juego";
+                *err = tr(S::NetRejected);
                 return false;
             }
         }
         if (!cfg_.host && hello_done && std::all_of(have.begin(), have.end(), [](bool b) { return b; })) {
-            if (fnv64(*opdata) != want_hash) { *err = "los datos del disco del anfitrión llegaron dañados"; return false; }
+            if (fnv64(*opdata) != want_hash) { *err = tr(S::NetBadData); return false; }
             Packet a{};
             a.magic = kMagic; a.type = PK_OPACK; a.version = kVersion;
             for (int i = 0; i < 3; ++i) link_->send(a, kHeader);

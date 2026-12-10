@@ -1,5 +1,7 @@
 // known.cpp — tabla de piezas conocidas (CRC32 de MAME src/mame/rare/kinst.cpp, ROM_START(kinst)).
 #include "known.h"
+#include "ui/strings.h"
+#include <cctype>
 
 static const KnownRom kRoms[] = {
     {Part::Program, "ki-l15d.u98", "L1.5d", true, 0x7b65ca3d},
@@ -27,10 +29,11 @@ const char* part_file(Part p) {
     return n[(int)p];
 }
 
-const char* part_label(Part p) {
-    static const char* n[] = {"Programa (U98)", "Sonido U10", "Sonido U11", "Sonido U12", "Sonido U13",
-                              "Sonido U33", "Sonido U34", "Sonido U35", "Sonido U36"};
-    return n[(int)p];
+std::string part_label(Part p) {
+    if (p == Part::Program) return tr(S::PartProgram);
+    std::string f = part_file(p);
+    for (auto& ch : f) ch = (char)toupper((unsigned char)ch);
+    return fmt(S::PartSound, f.substr(0, f.find('.')));
 }
 
 static const KnownDisk kDisks[] = {
@@ -39,6 +42,12 @@ static const KnownDisk kDisks[] = {
 };
 
 const KnownDisk* find_disk_by_sha1(const std::string& hex) {
-    for (auto& d : kDisks) if (hex == d.sha1) return &d;
+    static KnownDisk out;
+    for (auto& d : kDisks)
+        if (hex == d.sha1) {
+            out = d;
+            if (&d == &kDisks[1]) out.origin = tr(S::DiskRealBoard);   // texto para la persona, en su idioma
+            return &out;
+        }
     return nullptr;
 }

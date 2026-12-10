@@ -74,7 +74,7 @@ ki_embed("${imgui_SOURCE_DIR}/misc/fonts/Roboto-Medium.ttf" kUiFont "${KI_EMBED_
 add_library(ki_embed STATIC "${KI_EMBED_DIR}/game_example_ini.cpp" "${KI_EMBED_DIR}/ui_font.cpp")
 
 file(GLOB KI_CONTENT_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/runtime/content/*.cpp")
-add_library(ki_content STATIC ${KI_CONTENT_SOURCES})
+add_library(ki_content STATIC ${KI_CONTENT_SOURCES} runtime/ui/strings.cpp)
 target_include_directories(ki_content PUBLIC runtime)
 target_compile_options(ki_content PRIVATE ${KI_WARN})
 target_link_libraries(ki_content PRIVATE miniz chdr-static nlohmann_json::nlohmann_json)
@@ -91,7 +91,7 @@ target_compile_options(ki_tool PRIVATE ${KI_WARN})
 # ---------------------------------------------------------------- pruebas
 enable_testing()
 file(GLOB KI_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tests/*.cpp")
-add_executable(ki_tests ${KI_TEST_SOURCES} runtime/disk.cpp runtime/settings.cpp runtime/ui/strings.cpp runtime/ui/launcher_core.cpp runtime/ui/update_check.cpp)
+add_executable(ki_tests ${KI_TEST_SOURCES} runtime/disk.cpp runtime/settings.cpp runtime/ui/launcher_core.cpp runtime/ui/update_check.cpp)
 target_link_libraries(ki_tests PRIVATE ki_content ki_embed SDL3::SDL3 nlohmann_json::nlohmann_json)
 if(WIN32)
   target_link_libraries(ki_tests PRIVATE winhttp)
@@ -150,7 +150,6 @@ target_compile_options(ki_generated PRIVATE -O1 -w)
 add_executable(ki1
   runtime/main.cpp
   runtime/settings.cpp
-  runtime/ui/strings.cpp
   runtime/ui/imgui_layer.cpp
   runtime/ui/panels.cpp
   runtime/ui/launcher.cpp
