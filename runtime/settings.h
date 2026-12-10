@@ -1,0 +1,65 @@
+// settings.h — ajustes del jugador (video, audio, DIP del juego, controles) y su game.ini.
+// Los comparten el menú F10 y el launcher.
+#pragma once
+#include "config.h"
+#include <SDL3/SDL.h>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+// ------------------------------------------------------------------ bits de entrada (MAME kinst)
+enum KiButton {
+    B_HQ, B_HM, B_HF, B_LQ, B_LM, B_LF, B_UP, B_DOWN, B_LEFT, B_RIGHT, B_START, B_COIN, B_COUNT
+};
+extern const char* const kButtonKeys[B_COUNT];        // claves de game.ini
+extern const uint32_t kButtonBits[B_COUNT];
+extern const char* const kDefaultKeysP1[B_COUNT];
+extern const char* const kDefaultKeysP2[B_COUNT];
+extern const char* const kDefaultPad[B_COUNT];
+
+struct PadBinding { bool is_axis = false; int id = -1; };
+
+struct PlayerMap {
+    SDL_Scancode keys[B_COUNT];
+    PadBinding pad[B_COUNT];
+    int pad_index = -1;
+};
+
+// DIP switches del juego (sección [game]).
+struct GameDips {
+    int blood_level = 3;                // 0 nada .. 3 alta
+    bool blood_white = false, finishing = true, demo_sounds = true, warning = true, free_play = true;
+    uint32_t coinage_bits = 0x3E00;
+};
+
+struct Settings {
+    int volume = 100;                   // 0-400 %
+    bool fullscreen = false, filter_linear = false, integer_scale = true, vsync = false, pace = true;
+    int scanlines = 0;                  // 0 no, 1 suaves, 2 fuertes
+    int scale = 3;                      // tamaño inicial de la ventana
+    int display = 0;                    // monitor (0 = principal; posición en SDL_GetDisplays)
+    int deadzone = 12000;
+    GameDips game;
+    PlayerMap players[2];
+
+    void load(const Ini& ini);
+    bool save(const std::string& ini_path) const;     // reescribe solo sus claves (Ini::update_file)
+    uint32_t dsw() const;                             // DIP activos bajo, como los lee la placa
+    void reset_bindings(int player);
+
+    enum class Capture { Ignored, Done, Cancelled };
+    // Asigna al botón `button` del jugador la tecla/botón del evento. Esc cancela; Supr lo deja libre;
+    // una tecla/botón por acción dentro del mismo jugador; el mando usado pasa a ser el del jugador.
+    // Botones del mando: se asignan al soltarlos; mantener uno kHoldCancelNs o más cancela.
+    Capture capture(const SDL_Event& e, int player, int button, const std::vector<SDL_Gamepad*>& pads);
+
+    SDL_DisplayID display_id() const;                 // el monitor elegido, o el principal si ya no está
+    static constexpr uint64_t kHoldCancelNs = 1000000000ull;   // 1 s
+    std::string key_label(int p, int b) const;        // "-" si no hay
+    std::string pad_label(int p, int b) const;        // "-" si no hay; "+eje" para gatillos
+
+private:
+    int cap_button_ = -1;               // botón del mando pulsado durante la captura (esperando que se suelte)
+    SDL_JoystickID cap_which_ = 0;
+    uint64_t cap_t0_ = 0;
+};

@@ -1,0 +1,10 @@
+# Prueba 1vs1 sin manos: Start P1 y P2, elegir personaje con puño rápido, dejar pelear.
+# desde  hasta  p1(máscara activo bajo)  p2
+1000 1010 fffffbff ffffffff
+1040 1050 ffffffff fffffbff
+1300 1306 fffffffe ffffffff
+1320 1326 ffffffff fffffffe
+1400 1406 fffffffe fffffffe
+1500 1506 fffffffe fffffffe
+2600 2700 fffffdff fffffeff
+2700 2720 fffffffb fffffffd

@@ -1,0 +1,106 @@
+#include "test_main.h"
+#include "content/fsutil.h"
+#include "content/hash.h"
+#include "content/library.h"
+#include "content/scan.h"
+#include <fstream>
+
+namespace fs = std::filesystem;
+static const char* kMameSha1 = "a37a2c5e52ea936a715210d237874dd573bb002f";
+static const char* kBoardSha1 = "c867000d5d5fccf5e40f7f2ff4376f9f9460252c";
+
+static std::string sha1_file(const fs::path& p) {
+    FILE* f = fopen_u(p, "rb");
+    if (!f) return "";
+    Sha1 h; std::vector<uint8_t> buf(1 << 20); size_t n;
+    while ((n = fread(buf.data(), 1, buf.size(), f)) > 0) h.update(buf.data(), n);
+    fclose(f);
+    return to_hex(h.final());
+}
+
+static Library install_ok(const std::vector<fs::path>& src, const fs::path& data) {
+    Library lib; std::string err;
+    if (!install(scan(src), data, &lib, &err)) throw std::runtime_error("install: " + err);
+    return lib;
+}
+
+TEST(install_from_mame) {
+    fs::path cd = kt::env_dir("KI_TEST_CD");
+    fs::path data = kt::temp_dir("lib_mame");
+    Library lib = install_ok({cd}, data);
+    CHECK(lib.complete());
+    CHECK(fs::file_size(data / "roms" / "u98.bin") == 524288);
+    for (const char* n : {"u10", "u11", "u12", "u13", "u33", "u34", "u35", "u36"})
+        CHECK(fs::exists(data / "roms" / (std::string(n) + ".bin")));
+    CHECK(fs::file_size(lib.disk()) == 131076608ull);
+    CHECK(sha1_file(lib.disk()) == kMameSha1);
+    CHECK(lib.program_revision == "L1.5d" && lib.program_tested);
+    CHECK(lib.disk_origin == "MAME kinst.chd");
+    Library back; std::string err;
+    CHECK(load_library(data, &back, &err));
+    CHECK(back.program_revision == lib.program_revision && back.disk_sha1 == lib.disk_sha1 && back.complete());
+    CHECK(back.sound().size() == 8);
+}
+
+TEST(install_board_equals_extract) {
+    fs::path d = kt::env_dir("KI_TEST_DUMPS");
+    fs::path data = kt::temp_dir("lib_board");
+    Library lib = install_ok({d}, data);
+    CHECK(lib.disk_sha1 == kBoardSha1);
+    CHECK(sha1_file(lib.disk()) == kBoardSha1);
+}
+
+TEST(reinstall_keeps_overlay) {
+    fs::path cd = kt::env_dir("KI_TEST_CD");
+    fs::path data = kt::temp_dir("lib_reinstall");
+    Library lib = install_ok({cd}, data);
+    std::ofstream(lib.overlay(), std::ios::binary) << "overlay de prueba";
+    install_ok({cd}, data);
+    CHECK(fs::exists(lib.overlay()) && fs::file_size(lib.overlay()) == 17);
+}
+
+TEST(disk_change_backs_up_overlay) {
+    fs::path cd = kt::env_dir("KI_TEST_CD");
+    fs::path d = kt::env_dir("KI_TEST_DUMPS");
+    fs::path data = kt::temp_dir("lib_swap");
+    Library lib = install_ok({d}, data);
+    std::ofstream(lib.overlay(), std::ios::binary) << "x";
+    install_ok({cd}, data);
+    CHECK(!fs::exists(lib.overlay()));
+    CHECK(fs::exists(data / "disk" / "ki.ovl.bak"));
+}
+
+TEST(partial_then_complete) {
+    fs::path cd = kt::env_dir("KI_TEST_CD");
+    fs::path data = kt::temp_dir("lib_partial");
+    Library a = install_ok({cd / "kinst.zip"}, data);
+    CHECK(!a.complete());
+    CHECK(a.disk_sha1.empty());
+    Library mid; std::string err;
+    CHECK(load_library(data, &mid, &err));
+    CHECK(mid.program_revision == "L1.5d");
+    Library b = install_ok({cd / "kinst-chd.zip"}, data);
+    CHECK(b.complete());
+    CHECK(b.program_revision == "L1.5d");
+}
+
+TEST(install_nothing_found_fails) {
+    fs::path data = kt::temp_dir("lib_empty");
+    Library lib; std::string err;
+    CHECK(!install(scan({kt::temp_dir("vacio")}), data, &lib, &err));
+    CHECK(!err.empty());
+}
+
+TEST(load_missing_library_fails) {
+    Library lib; std::string err;
+    CHECK(!load_library(kt::temp_dir("sin_lib"), &lib, &err));
+    CHECK(err.find("ki_tool import") != std::string::npos);
+}
+
+TEST(portable_dir) {
+    fs::path tmp = kt::temp_dir("portable");
+    std::ofstream(tmp / "portable.txt") << "";
+    CHECK(default_data_dir(tmp) == tmp / "data");
+    fs::path tmp2 = kt::temp_dir("noportable");
+    CHECK(default_data_dir(tmp2).filename() == "KI1Recomp");
+}

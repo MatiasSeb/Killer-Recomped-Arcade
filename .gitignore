@@ -1,0 +1,28 @@
+# Volcados y todo lo derivado de ellos: NUNCA al repositorio
+*.img
+*.chd
+*.raw
+*.u98
+U98*
+U1[0-3]*
+U3[3-6]*
+capture/
+generated/ki1_rec_*
+saves/
+*.state
+*.ovl
+
+# Build
+build/
+*.exe
+*.log
+
+# Configuración local (la plantilla está en config/game.example.ini)
+game.ini
+
+# Ledger de planes (local)
+.superpowers/
+
+# Carpeta de datos del modo portátil
+data/
+portable.txt
