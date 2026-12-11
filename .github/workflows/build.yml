@@ -23,7 +23,7 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Toolchain (llvm-mingw + ninja)
         run: |
@@ -74,7 +74,7 @@ jobs:
           Compress-Archive -Path "$d\*" -DestinationPath "dist\$name.zip"
           (Get-FileHash "dist\$name.zip" -Algorithm SHA256).Hash.ToLower() + "  $name.zip" | Out-File -Encoding ascii "dist\$name.zip.sha256"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: KI1Recomp-${{ steps.ver.outputs.version }}-windows-x64
           path: dist/*.zip*
