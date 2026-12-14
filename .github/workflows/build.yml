@@ -17,6 +17,20 @@ env:
   NINJA: 'v1.13.2'
 
 jobs:
+  # Servidor de salas (Cloudflare Worker): pruebas con node --test, sin dependencias.
+  servidor:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Pruebas del servidor de salas
+        run: npm test
+
   windows:
     runs-on: windows-2022
     defaults:
