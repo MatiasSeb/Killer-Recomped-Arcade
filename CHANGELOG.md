@@ -6,8 +6,24 @@ Each version has its own `## vX.Y.Z` section, used as the Release notes when the
 
 ## Sin publicar / Unreleased
 
+### Añadido
+- **Online con código de sala.** Pestaña **Online** del launcher: uno crea la sala y le pasa el código de 6 letras al otro. Sin IP ni puertos abiertos. El modo por IP sigue en **Online → Avanzado**.
+- **Retardo de entrada automático** según el ping (se puede fijar a mano).
+- Si las versiones no coinciden, el mensaje dice qué versión tiene el anfitrión.
+
+### Cambiado
+- El protocolo online pasa a la versión 3: no se conecta con la v0.2.0.
+
 ### Corregido
 - Si editas `game.ini` a mano con el juego abierto, al salir ya no se pierden tus cambios: solo se guarda lo que cambiaste dentro del juego.
+
+### Added (English)
+- **Online with a room code.** Launcher **Online** tab: one player creates the room and gives the 6-letter code to the other. No IPs or port forwarding. IP mode is still under **Online → Advanced**.
+- **Automatic input delay** from the ping (can be set by hand).
+- If versions don't match, the message says which version the host has.
+
+### Changed (English)
+- Online protocol is now version 3: it does not connect with v0.2.0.
 
 ### Fixed (English)
 - Editing `game.ini` by hand while the game is running no longer gets overwritten on exit: only what you changed in-game is saved.

@@ -12,6 +12,7 @@
 //   * Cada 60 frames confirmados se intercambia un hash de la RAM para detectar desincronización.
 #pragma once
 #include "machine.h"
+#include "net/http.h"
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -36,6 +37,9 @@ struct NetHooks {
     std::function<void(double extra_frames)> pace;    // esperar al próximo frame (+extra para frenar)
     std::function<void(bool play)> audio;             // sacar el audio del frame (play=false: descartar)
     std::function<void(const char*)> status;          // texto para el título de la ventana
+    // Sala con código (opcional): procesa eventos y dibuja la espera con la etapa (RoomProgress::Stage)
+    // y el código; false = cancelar. Sin esto se usa pump_events.
+    std::function<bool(int stage, const std::string& code)> room_wait;
 };
 
 struct NetConfig {
@@ -44,11 +48,18 @@ struct NetConfig {
     bool host = true;
     std::string peer_addr;       // invitado: IP del anfitrión
     int port = 7845;
-    int delay = 2;               // frames de retardo de entrada
+    int delay = 2;               // frames de retardo de entrada (-1: automático según el ping, lo decide el anfitrión)
     int max_rollback = 8;
     int lag_ms = 0;              // pruebas: latencia artificial de salida
     int loss_pct = 0;            // pruebas: % de paquetes perdidos a propósito
     int timeout_s = 120;         // espera de conexión
+    // Sala con código (hito 3): host=true crea la sala, false se une a room_code.
+    bool room = false;
+    std::string room_server;     // "https://ki1-salas.<cuenta>.workers.dev"
+    std::string room_code;
+    std::string version;         // versión del exe, para que el servidor diga quién no coincide
+    std::function<bool(const std::string&, const std::string&, const std::string&, const std::string&, HttpResponse*)>
+        room_http;               // pruebas: reemplaza las peticiones HTTP
 };
 
 class NetLink;
@@ -81,6 +92,7 @@ private:
     void send_inputs(uint64_t live);
     void store_remote(uint64_t f, uint32_t v);
     void check_hashes(uint64_t live);
+    bool connect_room(uint64_t build_hash, std::string* err);
 
     NetConfig cfg_;
     NetHooks hooks_;

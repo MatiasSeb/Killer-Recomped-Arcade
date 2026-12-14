@@ -177,8 +177,9 @@ VBLANK, copia el framebuffer y llama al host, que presenta, lee entradas y esper
 Opciones de `ki1.exe`: `--data carpeta`, `--interp`, `--capture`, `--headless`, `--frames N`,
 `--screenshot N archivo.png`, `--load estado`, `--save-at N estado`, `--record f`, `--replay f`,
 `--input-script f`, `--wav archivo.wav` (vuelca el audio, también sin ventana).
-Online: `--host [puerto]`, `--join ip[:puerto]`, `--delay n`, `--rollback-test [n]`, `--net-lag ms`,
-`--net-loss pct` (ver Fase 6).
+Online: `--room-create`, `--room-join código`, `--room-server url`, `--host [puerto]`,
+`--join ip[:puerto]`, `--delay n|auto`, `--rollback-test [n]`, `--net-lag ms`, `--net-loss pct`
+(ver Fase 6 y el hito 3 de la Fase 6b).
 Variables de depuración: `KI_OPSTATS=desde:hasta` (histograma de opcodes y PCs interpretados),
 `KI_IDE_DELAY=ciclos`, `KI_DCSLOG=1` (comandos enviados a la placa de sonido), `KI_DCSPROF=1`
 (perfil de PCs del ADSP + volcado de su RAM de programa), `KI_MENU_SHOT=frame:base` (captura la
@@ -431,7 +432,19 @@ filtro de sonido, varias versiones del programa en la carpeta de datos
 Las otras revisiones (L1.4, L1.3, proto 4.7, AnyIDE) usan el mismo disco y la misma placa en
 MAME; quedan sin probar porque no tenemos esos volcados. La firma del exe se descartó (costo).
 
-- [ ] Hito 3: online con código de sala (Cloudflare + STUN + perforación de NAT)
+- [ ] Hito 3: online con código de sala (Cloudflare + STUN + perforación de NAT). Código listo en
+  dos PRs; falta desplegar el servidor y probarlo entre dos casas.
+  - `server/`: Worker + Durable Object (una sala por código, borra a los 10 min, límite de
+    creación por IP). Protocolo y despliegue en `docs/salas.md`.
+  - `runtime/net/`: `udp` (socket común, también lo usa `netplay`), `stun` (RFC 5389, por el mismo
+    socket del juego), `http` (WinHTTP), `rooms` (`room_connect`: STUN → crear/unirse → esperar
+    al rival → perforación de NAT a su IP pública y a la de su casa a la vez). Después sigue el
+    saludo de siempre por ese socket. Paquetes de perforación con magic `KI1P` y nonce del código.
+  - Protocolo online 3. Retardo `auto` = ceil(ping / 2 / 16,95 ms), entre 2 y 8, lo fija el
+    anfitrión con el ping medido en la perforación (por IP, auto = 2).
+  - URL del servidor: `-DKI1_ROOM_SERVER=...` al compilar, `[net] room_server` o `--room-server`.
+  - Pruebas: `ki_tests` (`test_net.cpp`: perforación por localhost y `room_connect` con un servidor
+    falso) y `npm test` en `server/` (CI: job `servidor`).
 - [ ] Hito 5: relay, probar otras revisiones (con volcados de quien las tenga)
 
 ### Fase 7: Killer Instinct 2

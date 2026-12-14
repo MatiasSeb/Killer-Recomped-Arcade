@@ -7,7 +7,14 @@
 #include <memory>
 #include <string>
 
-struct LaunchRequest { enum Kind { Quit, Play } kind = Quit; };
+struct LaunchRequest {
+    enum Kind { Quit, Play } kind = Quit;
+    // Pestaña Online: jugar solo, crear o unirse a una sala con código, o por IP (avanzado).
+    enum Net { NetNone, NetRoomCreate, NetRoomJoin, NetHostIp, NetJoinIp } net = NetNone;
+    std::string room_code;                   // NetRoomJoin
+    std::string peer;                        // NetJoinIp: "ip[:puerto]"
+    int delay = -99;                         // -99: el de game.ini; -1: automático; 0-8 cuadros
+};
 
 class Launcher {
 public:

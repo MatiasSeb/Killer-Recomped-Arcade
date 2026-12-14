@@ -55,6 +55,8 @@ struct Settings {
     int deadzone = 12000;
     bool check_updates = true;          // [launcher] avisar si hay versión nueva en GitHub
     std::string language = "auto";      // [launcher] language = auto | es | en
+    int net_delay = -1;                 // [net] delay = auto (-1) | 0-8 cuadros
+    std::string net_last_peer;          // [net] last_peer: la última IP a la que se unió (pestaña Online)
     GameDips game;
     PlayerMap players[2];
 

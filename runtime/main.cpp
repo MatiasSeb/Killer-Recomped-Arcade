@@ -24,6 +24,10 @@
 #include <string>
 #include <vector>
 
+#ifndef KI1_ROOM_SERVER
+#define KI1_ROOM_SERVER ""
+#endif
+
 namespace fs = std::filesystem;
 
 void ki_enable_call_capture();
@@ -46,10 +50,14 @@ struct Options {
     std::string wav;                            // volcar el audio de la DCS a un WAV
     long long save_frame = -1;                  // --save-at: guardar un savestate en ese frame
     std::string save_path;
-    // online: 0 = no, 1 = anfitrión, 2 = invitado, 3 = prueba local de rollback
+    // online: 0 = no, 1 = anfitrión, 2 = invitado, 3 = prueba local de rollback.
+    // Con net.room, 1 crea una sala y 2 se une a net.room_code (sin IP).
     int net_mode = 0;
     NetConfig net;
 };
+
+// --delay sin dar: se toma de game.ini ([net] delay = auto | 0-8). -1 en NetConfig es "automático".
+constexpr int kDelayFromIni = -99;
 
 // ------------------------------------------------------------------ WAV mono 16 bits
 struct WavWriter {
@@ -191,6 +199,7 @@ private:
     std::string net_status_;
     bool start_net(std::string* err);
     bool net_pump_events();
+    bool net_room_wait(int stage, const std::string& code);
     void net_present(const uint16_t* fb);
     void net_pace(double extra);
     void update_title(uint64_t frame, uint64_t now);
@@ -311,7 +320,14 @@ bool Host::init(const Ini& ini, const Options& o, std::string* err, SDL_Window* 
     if (!opt.load_state.empty()) machine.request_load(opt.load_state);
     open_input_files();
     if (opt.net_mode) {
-        opt.net.delay = std::clamp(opt.net.delay >= 0 ? opt.net.delay : ini.num("net.delay", 2), 0, 8);
+        if (opt.net.delay == kDelayFromIni) {
+            std::string d = ini.str("net.delay", "auto");
+            opt.net.delay = d == "auto" ? -1 : atoi(d.c_str());
+        }
+        if (opt.net.delay != -1) opt.net.delay = std::clamp(opt.net.delay, 0, 8);
+        if (opt.net.room && opt.net.room_server.empty()) opt.net.room_server = ini.str("net.room_server", "");
+        if (opt.net.room && opt.net.room_server.empty()) opt.net.room_server = KI1_ROOM_SERVER;
+        opt.net.version = KI1_VERSION;
         opt.net.max_rollback = std::clamp(ini.num("net.max_rollback", 8), 1, 14);
         if (opt.net.port <= 0) opt.net.port = ini.num("net.port", 7845);
         if (!start_net(err)) return false;
@@ -807,6 +823,7 @@ bool Host::start_net(std::string* err) {
         return v;
     };
     h.pump_events = [this]() { return net_pump_events(); };
+    h.room_wait = [this](int stage, const std::string& code) { return net_room_wait(stage, code); };
     h.present = [this](const uint16_t* fb) { net_present(fb); };
     h.pace = [this](double extra) { net_pace(extra); };
     h.audio = [this](bool play) {
@@ -840,6 +857,51 @@ bool Host::net_pump_events() {
     if (!opt.headless) while (SDL_PollEvent(&e)) handle_event(e, act);
     if (opt.max_frames >= 0 && (long long)machine.frame() >= opt.max_frames) return false;
     return act != FrameAction::Quit;
+}
+
+// Pantalla de espera de la sala: en qué va, el código para pasarle al rival (con Copiar) y Cancelar.
+bool Host::net_room_wait(int stage, const std::string& code) {
+    bool cancel = false;
+    SDL_Event e;
+    if (!opt.headless)
+        while (SDL_PollEvent(&e)) {
+            if (e.type == SDL_EVENT_QUIT) { quit_app_ = true; cancel = true; }
+            else ui::process_event(e);
+        }
+    if (opt.max_frames >= 0 && (long long)machine.frame() >= opt.max_frames) cancel = true;
+    if (opt.headless || !ren_ || !ui::ready()) return !cancel;
+    SDL_SetRenderDrawColor(ren_, 0, 0, 0, 255);
+    SDL_RenderClear(ren_);
+    ui::begin_frame();
+    const ImVec2 ds = ImGui::GetIO().DisplaySize;
+    const float sc = ImGui::GetStyle().FontScaleDpi;
+    ImGui::SetNextWindowPos(ImVec2(ds.x * 0.5f, ds.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(std::min(ds.x * 0.94f, 520 * sc), 0), ImGuiCond_Always);
+    ImGui::Begin("##sala", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                                    ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings);
+    ImGui::TextColored(ui::kTitle, "%s", tr(S::TabOnline));
+    ImGui::Separator();
+    static const S texts[] = {S::RoomStun, S::RoomContacting, S::RoomWaiting, S::RoomPunching, S::RoomPunching};
+    ImGui::PushTextWrapPos(0);
+    ImGui::TextUnformatted(tr(texts[std::clamp(stage, 0, 4)]));
+    ImGui::PopTextWrapPos();
+    if (!code.empty() && stage >= 2) {                     // 2: RoomProgress::Waiting
+        ImGui::Spacing();
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 3.0f);
+        float w = ImGui::CalcTextSize(code.c_str()).x;
+        ImGui::SetCursorPosX(std::max(0.0f, (ImGui::GetContentRegionAvail().x - w) * 0.5f));
+        ImGui::TextColored(ui::kTitle, "%s", code.c_str());
+        ImGui::PopFont();
+        ImGui::Spacing();
+        if (ImGui::Button(tr(S::RoomCopy))) { SDL_SetClipboardText(code.c_str()); ui::toast(tr(S::RoomCopied)); }
+        ImGui::SameLine();
+    }
+    if (ImGui::Button(tr(S::Cancel)) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) cancel = true;
+    ImGui::End();
+    ui::draw_toast();
+    ui::end_frame();
+    SDL_RenderPresent(ren_);
+    return !cancel;
 }
 
 void Host::net_present(const uint16_t* fb) {
@@ -914,6 +976,25 @@ static int run_game(const Options& opt, const Ini& ini, SDL_Window* win, SDL_Ren
     return 0;
 }
 
+// Lo que eligió la pestaña Online del launcher.
+static void apply_launch_net(const LaunchRequest& r, Options* o) {
+    switch (r.net) {
+    case LaunchRequest::NetNone: return;
+    case LaunchRequest::NetRoomCreate: o->net_mode = 1; o->net.room = true; break;
+    case LaunchRequest::NetRoomJoin: o->net_mode = 2; o->net.room = true; o->net.room_code = r.room_code; break;
+    case LaunchRequest::NetHostIp: o->net_mode = 1; break;
+    case LaunchRequest::NetJoinIp: {
+        o->net_mode = 2;
+        std::string t = r.peer;
+        size_t c = t.rfind(':');
+        if (c != std::string::npos) { o->net.port = atoi(t.c_str() + c + 1); t = t.substr(0, c); }
+        o->net.peer_addr = t;
+        break;
+    }
+    }
+    if (r.delay != kDelayFromIni) o->net.delay = r.delay;
+}
+
 // Sin argumentos: launcher en una ventana; "Jugar" corre la partida en la misma ventana y al salir vuelve.
 static int run_launcher(const std::string& data_arg) {
     fs::path data = data_arg.empty() ? default_data_dir(exe_dir()) : path_from_utf8(data_arg);
@@ -944,7 +1025,8 @@ static int run_launcher(const std::string& data_arg) {
                 o.data_dir = path_to_utf8(data);
                 o.ini = path_to_utf8(launcher.ini_path());
                 o.from_launcher = true;
-                o.net.delay = -1;
+                o.net.delay = kDelayFromIni;
+                apply_launch_net(r, &o);
                 if (const char* f = getenv("KI_GAME_FRAMES")) o.max_frames = atoll(f);
                 Ini ini;
                 // sin game.ini (carpeta de solo lectura): jugar con la plantilla incluida
@@ -986,7 +1068,10 @@ static void usage() {
         "online (1vs1 con rollback, UDP):\n"
         "  --host [puerto]       ser anfitrión (jugador 1); puerto por defecto 7845\n"
         "  --join <ip[:puerto]>  unirse a un anfitrión (jugador 2)\n"
-        "  --delay <n>           frames de retardo de entrada (0-8, por defecto [net] delay = 2)\n"
+        "  --room-create         crear una sala con código (sin abrir puertos; ver docs/salas.md)\n"
+        "  --room-join <código>  unirse a una sala con el código que te pasaron (p. ej. K7Q-M2X)\n"
+        "  --room-server <url>   servidor de salas (por defecto [net] room_server o el del exe)\n"
+        "  --delay <n|auto>      frames de retardo de entrada (0-8; auto: según el ping, por defecto)\n"
         "  --rollback-test [n]   prueba local sin red: P1 y P2 locales pasando por el rollback,\n"
         "                        retrocediendo n frames cada 7 (por defecto 6)\n"
         "  --net-lag <ms>        pruebas: latencia artificial de envío\n"
@@ -1004,7 +1089,7 @@ int main(int argc_raw, char** argv_raw) {
     if (std::string(argv[1]) == "--launcher") return run_launcher(argc >= 4 && std::string(argv[2]) == "--data" ? argv[3] : "");
     Options opt;
     int sessions = 1;
-    opt.net.delay = -1;      // -1: tomarlo de game.ini
+    opt.net.delay = kDelayFromIni;
     opt.net.port = 0;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
@@ -1020,7 +1105,10 @@ int main(int argc_raw, char** argv_raw) {
             continue;
         }
         if (a == "--rollback-test") { opt.net_mode = 3; opt.net.forced_rollback = has_num() ? atoi(next().c_str()) : 6; continue; }
-        if (a == "--delay") { opt.net.delay = atoi(next().c_str()); continue; }
+        if (a == "--delay") { std::string d = next(); opt.net.delay = d == "auto" ? -1 : atoi(d.c_str()); continue; }
+        if (a == "--room-create") { opt.net_mode = 1; opt.net.room = true; continue; }
+        if (a == "--room-join") { opt.net_mode = 2; opt.net.room = true; opt.net.room_code = next(); continue; }
+        if (a == "--room-server") { opt.net.room_server = next(); continue; }
         if (a == "--net-lag") { opt.net.lag_ms = atoi(next().c_str()); continue; }
         if (a == "--net-loss") { opt.net.loss_pct = atoi(next().c_str()); continue; }
         if (a == "--data") { opt.data_dir = next(); continue; }

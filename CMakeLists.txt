@@ -3,6 +3,9 @@ project(ki1_recomp VERSION 0.2.0 LANGUAGES C CXX)
 
 # Identidad de la build: versión (arriba), commit y repositorio (Acerca de y aviso de actualización).
 set(KI1_REPO "MatiasSeb/Killer-Recomped-Arcade" CACHE STRING "repositorio de GitHub (dueño/nombre)")
+# Servidor de salas del online con código (server/, ver docs/salas.md). Vacío: solo online por IP,
+# salvo que game.ini ([net] room_server) o --room-server digan otro.
+set(KI1_ROOM_SERVER "" CACHE STRING "URL del servidor de salas (https://...workers.dev)")
 if(NOT KI1_COMMIT)
   execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
                   OUTPUT_VARIABLE KI1_COMMIT_AUTO OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
@@ -91,10 +94,11 @@ target_compile_options(ki_tool PRIVATE ${KI_WARN})
 # ---------------------------------------------------------------- pruebas
 enable_testing()
 file(GLOB KI_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tests/*.cpp")
-add_executable(ki_tests ${KI_TEST_SOURCES} runtime/disk.cpp runtime/settings.cpp runtime/crt.cpp runtime/audio_filter.cpp runtime/ui/launcher_core.cpp runtime/ui/update_check.cpp)
+set(KI_NET_SOURCES runtime/net/udp.cpp runtime/net/stun.cpp runtime/net/http.cpp runtime/net/rooms.cpp)
+add_executable(ki_tests ${KI_TEST_SOURCES} runtime/disk.cpp runtime/settings.cpp runtime/crt.cpp runtime/audio_filter.cpp runtime/ui/launcher_core.cpp runtime/ui/update_check.cpp ${KI_NET_SOURCES})
 target_link_libraries(ki_tests PRIVATE ki_content ki_embed SDL3::SDL3 nlohmann_json::nlohmann_json)
 if(WIN32)
-  target_link_libraries(ki_tests PRIVATE winhttp)
+  target_link_libraries(ki_tests PRIVATE ws2_32 winhttp)
 endif()
 target_compile_definitions(ki_tests PRIVATE KI_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 target_include_directories(ki_tests PRIVATE runtime tests)
@@ -162,7 +166,8 @@ add_executable(ki1
   runtime/ide.cpp
   runtime/disk.cpp
   runtime/dcs.cpp
-  runtime/netplay.cpp)
+  runtime/netplay.cpp
+  ${KI_NET_SOURCES})
 target_include_directories(ki1 PRIVATE runtime common)
 target_compile_options(ki1 PRIVATE ${KI_WARN})
 if(KI1_COMMIT)
@@ -170,7 +175,7 @@ if(KI1_COMMIT)
 else()
   set(KI1_COMMIT_USED "${KI1_COMMIT_AUTO}")
 endif()
-target_compile_definitions(ki1 PRIVATE KI1_VERSION="${PROJECT_VERSION}" KI1_COMMIT="${KI1_COMMIT_USED}" KI1_REPO="${KI1_REPO}")
+target_compile_definitions(ki1 PRIVATE KI1_VERSION="${PROJECT_VERSION}" KI1_COMMIT="${KI1_COMMIT_USED}" KI1_REPO="${KI1_REPO}" KI1_ROOM_SERVER="${KI1_ROOM_SERVER}")
 target_link_libraries(ki1 PRIVATE ki_generated ki_content ki_embed ki_imgui SDL3::SDL3 nlohmann_json::nlohmann_json)
 if(WIN32)
   target_link_libraries(ki1 PRIVATE ws2_32 winhttp)

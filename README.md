@@ -52,14 +52,23 @@ Si importaste **varias versiones del programa** (U98: L1.5d, L1.4, L1.3, proto 4
 
 ## Online
 
-Por ahora se juega con la IP del otro jugador. El anfitrión necesita el puerto UDP 7845 abierto o redirigido.
+Pestaña **Online** del launcher: uno pulsa **Crear sala** y le pasa el código (por ejemplo `K7Q-M2X`) al otro, que lo escribe y pulsa **Unirse**. No hace falta saber la IP ni abrir puertos. El código dura 10 minutos.
+
+```powershell
+.\ki1.exe --room-create            # jugador 1: muestra el código
+.\ki1.exe --room-join K7Q-M2X      # jugador 2
+```
+
+El **retardo de entrada** es automático (la mitad del ping, mínimo 2 cuadros); se puede fijar en la pestaña Online o con `--delay n`.
+
+Si alguna de las dos redes no deja la conexión directa (pasa con algunas redes de empresa o de datos móviles), queda el modo por IP en **Online → Avanzado**. Ahí el anfitrión necesita el puerto UDP 7845 abierto o redirigido:
 
 ```powershell
 .\ki1.exe --host            # jugador 1
 .\ki1.exe --join 1.2.3.4    # jugador 2
 ```
 
-Los dos deben usar **la misma versión** del exe y los mismos datos del juego. Si no, la conexión se rechaza y el mensaje dice qué no coincide. Jugar con un **código de sala**, sin IP ni puertos, llegará en una próxima versión.
+Los dos deben usar **la misma versión** del exe y los mismos datos del juego. Si no, la conexión se rechaza y el mensaje dice qué no coincide (con sala, también qué versión tiene el anfitrión). El servidor de salas solo presenta a los dos jugadores; la partida va directa entre los dos PCs ([docs/salas.md](docs/salas.md)).
 
 El launcher avisa cuando hay una versión nueva en Releases. Para eso solo consulta la API pública de GitHub, sin enviar ningún dato tuyo. El aviso se apaga en **Acerca de**.
 
