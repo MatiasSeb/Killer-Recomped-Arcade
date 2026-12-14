@@ -242,3 +242,19 @@ TEST(coinage_table_names_every_option) {
         CHECK(kCoinage[i].bits != 0x3000u && kCoinage[i].bits != 0x2000u && kCoinage[i].bits != 0x1000u);   // gratis va aparte
     }
 }
+
+// [net] delay = auto | 0-8 y la última IP de la pestaña Online.
+TEST(net_delay_auto_roundtrip) {
+    fs::path p = kt::temp_dir("set_net") / "game.ini";
+    fs::copy_file(kExample, p);
+    Settings s = loaded(p);
+    CHECK(s.net_delay == -1 && s.net_last_peer.empty());
+    s.net_delay = 3; s.net_last_peer = "203.0.113.7:7845";
+    CHECK(s.save(p.string()));
+    Settings r = loaded(p);
+    CHECK(r.net_delay == 3 && r.net_last_peer == "203.0.113.7:7845");
+    r.net_delay = -1;
+    CHECK(r.save(p.string()));
+    CHECK(loaded(p).net_delay == -1);
+    CHECK(slurp(p).find("delay         = auto") != std::string::npos);
+}

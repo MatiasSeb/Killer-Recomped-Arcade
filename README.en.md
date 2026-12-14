@@ -52,14 +52,23 @@ If you imported **several program versions** (U98: L1.5d, L1.4, L1.3, proto 4.7â
 
 ## Online
 
-For now you play with the other player's IP. The host needs UDP port 7845 open or forwarded.
+Launcher **Online** tab: one player presses **Create room** and gives the code (for example `K7Q-M2X`) to the other, who types it and presses **Join**. No IP addresses or port forwarding needed. Codes last 10 minutes.
+
+```powershell
+.\ki1.exe --room-create            # player 1: shows the code
+.\ki1.exe --room-join K7Q-M2X      # player 2
+```
+
+**Input delay** is automatic (half the ping, at least 2 frames); you can set it in the Online tab or with `--delay n`.
+
+If one of the networks blocks a direct connection (some office or mobile-data networks do), IP mode is still under **Online â†’ Advanced**. There the host needs UDP port 7845 open or forwarded:
 
 ```powershell
 .\ki1.exe --host            # player 1
 .\ki1.exe --join 1.2.3.4    # player 2
 ```
 
-Both must use **the same version** of the exe and the same game data. Otherwise the connection is refused and the message says what does not match. Playing with a **room code**, without IPs or ports, is coming in a future version.
+Both must use **the same version** of the exe and the same game data. Otherwise the connection is refused and the message says what does not match (with rooms, also which version the host has). The room server only introduces the two players; the match runs directly between the two PCs ([docs/salas.md](docs/salas.md)).
 
 The launcher tells you when a new version is on Releases. It only asks GitHub's public API and sends nothing about you. Turn it off in **About**.
 

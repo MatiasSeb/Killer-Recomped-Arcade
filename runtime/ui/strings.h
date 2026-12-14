@@ -108,6 +108,26 @@
     X(NetBadSize, "el anfitrión mandó un tamaño de datos inválido", "the host sent an invalid data size") \
     X(NetRejected, "el anfitrión rechazó la conexión: tienen distinta versión del exe o del juego", "the host refused the connection: different exe or game version") \
     X(NetBadData, "los datos del disco del anfitrión llegaron dañados", "the host's disk data arrived damaged") \
+    X(RoomNoServer, "no hay servidor de salas configurado: usa el modo por IP (Avanzado)", "no room server is set up: use IP mode (Advanced)") \
+    X(RoomServerDown, "no se pudo hablar con el servidor de salas (¿hay internet?)", "could not reach the room server (are you online?)") \
+    X(RoomBadCode, "ese código no es válido (son 6 letras y números, como K7Q-M2X)", "that code is not valid (6 letters and digits, like K7Q-M2X)") \
+    X(RoomNotFound, "no existe esa sala o ya caducó (duran 10 minutos)", "that room does not exist or has expired (rooms last 10 minutes)") \
+    X(RoomFull, "esa sala ya tiene dos jugadores", "that room already has two players") \
+    X(RoomVersion, "el anfitrión usa la versión %s y tú otra: los dos deben usar la misma versión de Releases", "the host uses version %s and you another: both must use the same Releases version") \
+    X(RoomBuild, "misma versión, pero el exe o los datos del juego del anfitrión son distintos a los tuyos", "same version, but the host's exe or game data differ from yours") \
+    X(RoomTooMany, "demasiados intentos seguidos: espera un minuto", "too many tries in a row: wait a minute") \
+    X(RoomNoPunch, "no se pudo abrir la conexión directa entre los dos (alguna red la bloquea): prueba el modo por IP con el puerto 7845 abierto", "could not open a direct connection (a network blocks it): try IP mode with port 7845 forwarded") \
+    X(RoomStun, "buscando tu dirección en internet...", "finding your internet address...") \
+    X(RoomContacting, "hablando con el servidor de salas...", "talking to the room server...") \
+    X(RoomWaiting, "esperando al rival. Pásale este código:", "waiting for the opponent. Give them this code:") \
+    X(RoomPunching, "conectando directo con el rival...", "connecting directly to the opponent...") \
+    X(RoomCopy, "Copiar", "Copy") X(RoomCopied, "código copiado", "code copied") \
+    X(RoomCreate, "Crear sala", "Create room") X(RoomJoin, "Unirse", "Join") X(RoomCodeLabel, "Código de sala", "Room code") \
+    X(RoomHelp, "Uno crea la sala y le pasa el código al otro. No hace falta abrir puertos.", "One player creates the room and gives the code to the other. No port forwarding needed.") \
+    X(NetAdvanced, "Avanzado (por IP)", "Advanced (by IP)") X(NetHostIp, "Ser anfitrión por IP", "Host by IP") \
+    X(NetJoinIp, "Unirse por IP", "Join by IP") X(NetAddress, "IP:puerto del anfitrión", "Host IP:port") \
+    X(NetDelay, "Retardo de entrada", "Input delay") X(NetDelayAuto, "automático (según el ping)", "automatic (from ping)") \
+    X(NetDelayFrames, "%d cuadros", "%d frames") X(TabOnline, "Online", "Online") \
     X(ErrMakeDir, "no se pudo crear la carpeta %s", "could not create the folder %s") \
     X(ErrOperatorZone, "no se pudo aplicar la zona de operador", "could not apply the operator zone") \
     X(TitleSlot, "ranura %d", "slot %d") X(TitleHint, "F10: ajustes", "F10: settings")

@@ -60,6 +60,11 @@ void Settings::load(const Ini& ini) {
     check_updates = ini.flag("launcher.check_updates", true);
     language = Ini::lower(ini.str("launcher.language", "auto"));
     if (language != "es" && language != "en") language = "auto";
+    {
+        std::string d = Ini::lower(ini.str("net.delay", "auto"));
+        net_delay = d == "auto" ? -1 : std::clamp(atoi(d.c_str()), 0, 8);
+    }
+    net_last_peer = ini.str("net.last_peer", "");
 
     game.blood_level = std::clamp(ini.num("game.blood_level", 3), 0, 3);
     game.blood_white = Ini::lower(ini.str("game.blood_color", "red")) == "white";
@@ -172,6 +177,12 @@ std::vector<std::pair<std::string, std::string>> Settings::diff(const Ini& cur) 
     put_num("video.display", display, 0);
     put_flag("launcher.check_updates", check_updates, true);
     put("launcher.language", language, "auto");
+    {
+        std::string d = Ini::lower(cur.str("net.delay", "auto"));
+        int now = d == "auto" ? -1 : std::clamp(atoi(d.c_str()), 0, 8);
+        if (now != net_delay) kv.push_back({"net.delay", net_delay < 0 ? "auto" : std::to_string(net_delay)});
+    }
+    put("net.last_peer", net_last_peer, "");
     put_num("game.blood_level", game.blood_level, 3);
     if ((Ini::lower(cur.str("game.blood_color", "red")) == "white") != game.blood_white)
         kv.push_back({"game.blood_color", game.blood_white ? "white" : "red"});

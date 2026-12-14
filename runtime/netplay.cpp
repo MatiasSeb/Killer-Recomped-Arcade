@@ -1,5 +1,7 @@
 // netplay.cpp — ver netplay.h.
 #include "netplay.h"
+#include "net/rooms.h"
+#include "net/udp.h"
 #include "ui/strings.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -7,24 +9,12 @@
 #include <cstring>
 #include <deque>
 
-#ifdef _WIN32
-#include <winsock2.h>
-#include <ws2tcpip.h>
-typedef int socklen_t;
-#else
-#include <arpa/inet.h>
-#include <fcntl.h>
-#include <netdb.h>
-#include <sys/socket.h>
-#include <unistd.h>
-typedef int SOCKET;
-#define INVALID_SOCKET (-1)
-#define closesocket close
-#endif
+#include <atomic>
+#include <thread>
 
 namespace {
 constexpr uint32_t kMagic = 0x4E31494Bu;      // "KI1N"
-constexpr uint8_t kVersion = 2;          // 2: huella sin zona de operador + PK_OPDATA
+constexpr uint8_t kVersion = 3;          // 2: huella sin zona de operador + PK_OPDATA; 3: salas con código
 enum : uint8_t { PK_HELLO = 1, PK_HELLO_ACK = 2, PK_INPUT = 3, PK_BYE = 4, PK_REJECT = 5, PK_OPDATA = 6, PK_OPACK = 7 };
 constexpr size_t kOpChunk = 256;          // bytes de zona de operador por paquete (caben en inputs[])
 constexpr uint64_t kOpTimeoutMs = 10000;
@@ -68,42 +58,20 @@ int net_protocol_version() { return kVersion; }
 // ================================================================== transporte UDP
 class NetLink {
 public:
-    ~NetLink() { if (s_ != INVALID_SOCKET) closesocket(s_); }
     bool open(int port, std::string* err) {
-#ifdef _WIN32
-        static bool wsa = false;
-        if (!wsa) { WSADATA d; if (WSAStartup(MAKEWORD(2, 2), &d) != 0) { *err = "WSAStartup falló"; return false; } wsa = true; }
-#endif
-        s_ = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-        if (s_ == INVALID_SOCKET) { *err = tr(S::NetSocket); return false; }
-        sockaddr_in a{};
-        a.sin_family = AF_INET;
-        a.sin_addr.s_addr = htonl(INADDR_ANY);
-        a.sin_port = htons((uint16_t)port);
-        if (bind(s_, (sockaddr*)&a, sizeof a) != 0) { *err = fmt(S::NetPort, port); return false; }
-#ifdef _WIN32
-        u_long nb = 1;
-        ioctlsocket(s_, FIONBIO, &nb);
-#else
-        fcntl(s_, F_SETFL, O_NONBLOCK);
-#endif
-        return true;
+        std::string why;
+        if (sock_.open((uint16_t)port, &why)) return true;
+        *err = why == "socket" || why == "WSAStartup" ? std::string(tr(S::NetSocket)) : fmt(S::NetPort, port);
+        return false;
     }
+    UdpSocket& socket() { return sock_; }
     bool set_peer(const std::string& host, int port, std::string* err) {
-        addrinfo hints{}, *res = nullptr;
-        hints.ai_family = AF_INET;
-        hints.ai_socktype = SOCK_DGRAM;
-        if (getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &res) != 0 || !res) {
-            *err = fmt(S::NetResolve, host);
-            return false;
-        }
-        memcpy(&peer_, res->ai_addr, sizeof peer_);
-        freeaddrinfo(res);
-        has_peer_ = true;
+        if (!udp_resolve(host, (uint16_t)port, &peer_)) { *err = fmt(S::NetResolve, host); return false; }
         return true;
     }
+    void set_peer(const UdpAddr& a) { peer_ = a; }
     void send(const Packet& p, int len) {
-        if (!has_peer_) return;
+        if (!peer_.valid()) return;
         if (loss_pct_ > 0) {                            // pérdida artificial (pruebas)
             rng_ = rng_ * 1664525u + 1013904223u;
             if ((int)((rng_ >> 8) % 100) < loss_pct_) return;
@@ -116,39 +84,35 @@ public:
             flush();
             return;
         }
-        sendto(s_, (const char*)&p, len, 0, (const sockaddr*)&peer_, sizeof peer_);
+        sock_.send_to(peer_, &p, len);
     }
     void flush() {
         uint64_t t = now_ms();
         while (!delayed_.empty() && delayed_.front().due <= t) {
             auto& d = delayed_.front();
-            sendto(s_, (const char*)d.data.data(), (int)d.data.size(), 0, (const sockaddr*)&peer_, sizeof peer_);
+            sock_.send_to(peer_, d.data.data(), (int)d.data.size());
             delayed_.pop_front();
         }
     }
-    // Lee un paquete si hay. El anfitrión adopta como rival al primero que le escribe.
+    // Lee un paquete si hay. El anfitrión por IP adopta como rival al primero que le escribe; con
+    // sala el rival ya viene dado y se ignora a cualquier otro (y los restos de STUN o perforación,
+    // que son más cortos que la cabecera o tienen otro "magic").
     int recv(Packet& p) {
         flush();
-        sockaddr_in from{};
-        socklen_t fl = sizeof from;
-        int n = (int)recvfrom(s_, (char*)&p, sizeof p, 0, (sockaddr*)&from, &fl);
+        UdpAddr from;
+        int n = sock_.recv_from(&p, (int)sizeof p, &from);
         if (n < kHeader) return -1;
-        if (!has_peer_) { peer_ = from; has_peer_ = true; }
-        else if (from.sin_addr.s_addr != peer_.sin_addr.s_addr || from.sin_port != peer_.sin_port) return -1;
+        if (!peer_.valid()) peer_ = from;
+        else if (from != peer_) return -1;
         return n;
     }
-    std::string peer_str() const {
-        char b[64];
-        inet_ntop(AF_INET, &peer_.sin_addr, b, sizeof b);
-        return std::string(b) + ":" + std::to_string(ntohs(peer_.sin_port));
-    }
+    std::string peer_str() const { return peer_.str(); }
     int lag_ms_ = 0, loss_pct_ = 0;
 
 private:
     struct Delayed { uint64_t due; std::vector<uint8_t> data; };
-    SOCKET s_ = INVALID_SOCKET;
-    sockaddr_in peer_{};
-    bool has_peer_ = false;
+    UdpSocket sock_;
+    UdpAddr peer_;
     std::deque<Delayed> delayed_;
     uint32_t rng_ = 12345;
 };
@@ -183,14 +147,20 @@ bool NetSession::start(const NetConfig& cfg, uint64_t build_hash, uint32_t* dsw,
     if (cfg_.local_test) return true;
 
     link_ = new NetLink();
-    if (!link_->open(cfg_.host ? cfg_.port : 0, err)) return false;
+    // Con sala, puerto al azar: el servidor y la perforación se encargan de que el rival lo sepa.
+    if (!link_->open(cfg_.room ? 0 : (cfg_.host ? cfg_.port : 0), err)) return false;
+    char msg[160];
+    if (cfg_.room) {
+        if (!connect_room(build_hash, err)) return false;
+        snprintf(msg, sizeof msg, "Sala lista: saludando a %s...", link_->peer_str().c_str());
+    } else {
+        if (cfg_.delay < 0) cfg_.delay = 2;     // automático sin sala: no hay ping todavía
+        if (!cfg_.host && !link_->set_peer(cfg_.peer_addr, cfg_.port, err)) return false;
+        if (cfg_.host) snprintf(msg, sizeof msg, "Esperando al rival en el puerto UDP %d...", cfg_.port);
+        else snprintf(msg, sizeof msg, "Conectando con %s:%d...", cfg_.peer_addr.c_str(), cfg_.port);
+    }
     link_->lag_ms_ = cfg_.lag_ms;
     link_->loss_pct_ = cfg_.loss_pct;
-    if (!cfg_.host && !link_->set_peer(cfg_.peer_addr, cfg_.port, err)) return false;
-
-    char msg[160];
-    if (cfg_.host) snprintf(msg, sizeof msg, "Esperando al rival en el puerto UDP %d...", cfg_.port);
-    else snprintf(msg, sizeof msg, "Conectando con %s:%d...", cfg_.peer_addr.c_str(), cfg_.port);
     hooks_.status(msg);
     fprintf(stderr, "[net] %s\n", msg);
 
@@ -281,6 +251,48 @@ bool NetSession::start(const NetConfig& cfg, uint64_t build_hash, uint32_t* dsw,
     snprintf(msg, sizeof msg, "Conectado con %s (retardo %d frames)", link_->peer_str().c_str(), cfg_.delay);
     hooks_.status(msg);
     fprintf(stderr, "[net] %s\n", msg);
+    return true;
+}
+
+// Sala con código: STUN, servidor de salas y perforación de NAT en un hilo aparte (bloquean),
+// mientras este hilo mantiene viva la ventana y muestra el código. Al volver, el rival ya está en
+// link_ y el saludo sigue igual que por IP.
+bool NetSession::connect_room(uint64_t build_hash, std::string* err) {
+    RoomRequest req;
+    req.server = cfg_.room_server;
+    while (!req.server.empty() && req.server.back() == '/') req.server.pop_back();
+    req.create = cfg_.host;
+    req.code = cfg_.room_code;
+    req.proto = kVersion;
+    req.version = cfg_.version;
+    req.build = build_hash;
+    RoomProgress progress;
+    std::atomic<bool> cancel{false}, finished{false};
+    RoomResult res;
+    HttpFn http = cfg_.room_http ? cfg_.room_http : default_http();
+    std::thread worker([&] {
+        res = room_connect(link_->socket(), req, http, cancel, progress);
+        finished = true;
+    });
+    int shown = -1;
+    while (!finished) {
+        bool keep = hooks_.room_wait ? hooks_.room_wait(progress.stage, progress.get_code()) : hooks_.pump_events();
+        if (!keep) cancel = true;
+        if (progress.stage != shown) {
+            shown = progress.stage;
+            static const S texts[] = {S::RoomStun, S::RoomContacting, S::RoomWaiting, S::RoomPunching, S::RoomPunching};
+            std::string m = tr(texts[std::clamp(shown, 0, 4)]);
+            if (shown == RoomProgress::Waiting) m += " " + progress.get_code();
+            hooks_.status(m.c_str());
+            fprintf(stderr, "[net] %s\n", m.c_str());
+        }
+        SDL_Delay(10);
+    }
+    worker.join();
+    if (res.err != RoomError::None) { *err = room_error_text(res.err, res.host_version); return false; }
+    link_->set_peer(res.peer);
+    if (cfg_.host && cfg_.delay < 0) cfg_.delay = auto_delay_frames(res.rtt_ms);
+    fprintf(stderr, "[net] rival en %s, ping %d ms\n", res.peer.str().c_str(), res.rtt_ms);
     return true;
 }
 

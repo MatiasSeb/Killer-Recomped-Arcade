@@ -21,7 +21,11 @@
 #ifndef KI1_REPO
 #define KI1_REPO "MatiasSeb/Killer-Recomped-Arcade"
 #endif
+#ifndef KI1_ROOM_SERVER
+#define KI1_ROOM_SERVER ""
+#endif
 int net_protocol_version();
+std::string room_code_normalize(const std::string& s);     // net/rooms.cpp
 
 namespace fs = std::filesystem;
 
@@ -34,8 +38,8 @@ const char* step_text(const std::string& s) {
 }
 
 enum Screen { WizWelcome, WizFiles, WizPrepare, Main };
-enum Tab { TabPlay, TabControls, TabVideo, TabFiles, TabAbout, TabCount };
-const S kTabNames[TabCount] = {S::TabPlay, S::TabControls, S::TabVideoSound, S::TabFiles, S::TabAbout};
+enum Tab { TabPlay, TabOnline, TabControls, TabVideo, TabFiles, TabAbout, TabCount };
+const S kTabNames[TabCount] = {S::TabPlay, S::TabOnline, S::TabControls, S::TabVideoSound, S::TabFiles, S::TabAbout};
 const Part kParts[] = {Part::Program, Part::U10, Part::U11, Part::U12, Part::U13, Part::U33, Part::U34, Part::U35, Part::U36};
 
 std::string part_key(Part p) { std::string f = part_file(p); return f.substr(0, f.find('.')); }   // "u10"
@@ -60,6 +64,9 @@ struct Launcher::Impl {
     bool focus = true, confirm_delete = false;
     std::string error_popup, install_error;
     LaunchRequest::Kind result = LaunchRequest::Quit;
+    LaunchRequest net_req;                  // lo que pidió la pestaña Online (NetNone: jugar solo)
+    std::string room_server;                // [net] room_server o el que trae el exe
+    char code_buf[16] = {}, peer_buf[64] = {};
     bool done = false;
     // lo que entregan los diálogos de archivos (otro hilo)
     // Los diálogos de archivos responden desde otro hilo y pueden hacerlo cuando el launcher ya no
@@ -81,6 +88,9 @@ struct Launcher::Impl {
         ini.load(path_to_utf8(config_path(data)));
         set = Settings{};
         set.load(ini);
+        room_server = ini.str("net.room_server", "");
+        if (room_server.empty()) room_server = KI1_ROOM_SERVER;
+        snprintf(peer_buf, sizeof peer_buf, "%s", set.net_last_peer.c_str());
         set.apply_language();
         for (auto* g : pads) SDL_CloseGamepad(g);
         pads.clear();
@@ -250,7 +260,7 @@ struct Launcher::Impl {
     void draw_play() {
         ImGui::Spacing();
         bool ok = have_lib && lib.complete();
-        if (big_button(tr(S::Play), ok)) { save(); result = LaunchRequest::Play; done = true; }
+        if (big_button(tr(S::Play), ok)) { net_req = LaunchRequest{}; save(); result = LaunchRequest::Play; done = true; }
         if (!ok) ImGui::TextColored(ui::kError, "%s", tr(S::PlayNeedFiles));
         ImGui::Spacing();
         if (panels::begin_rows("##ver")) {
@@ -283,6 +293,77 @@ struct Launcher::Impl {
         ImGui::TextColored(ui::kTitle, "%s", tr(S::OperatorSettings));
         ImGui::Separator();
         panels::operator_dips(set);
+    }
+
+    void launch_net(LaunchRequest::Net how) {
+        net_req = LaunchRequest{};
+        net_req.net = how;
+        if (how == LaunchRequest::NetRoomJoin) net_req.room_code = room_code_normalize(code_buf);
+        if (how == LaunchRequest::NetJoinIp) { net_req.peer = peer_buf; set.net_last_peer = peer_buf; }
+        save();
+        result = LaunchRequest::Play;
+        done = true;
+    }
+
+    // Online: crear una sala o unirse con el código (sin abrir puertos); por IP queda en Avanzado.
+    void draw_online() {
+        ImGui::Spacing();
+        bool ok = have_lib && lib.complete();
+        bool has_server = !room_server.empty();
+        ImGui::PushTextWrapPos(0);
+        ImGui::TextColored(ui::kHelp, "%s", tr(S::RoomHelp));
+        if (!ok) ImGui::TextColored(ui::kError, "%s", tr(S::PlayNeedFiles));
+        else if (!has_server) ImGui::TextColored(ui::kCapture, "%s", tr(S::RoomNoServer));
+        ImGui::PopTextWrapPos();
+        ImGui::Spacing();
+        ImGui::BeginDisabled(!ok || !has_server);
+        if (big_button(tr(S::RoomCreate))) launch_net(LaunchRequest::NetRoomCreate);
+        ImGui::Spacing();
+        if (panels::begin_rows("##room")) {
+            panels::row_label(tr(S::RoomCodeLabel));
+            const float sc = ImGui::GetStyle().FontScaleDpi;
+            ImGui::SetNextItemWidth(120 * sc);
+            bool enter = ImGui::InputTextWithHint("##code", "K7Q-M2X", code_buf, sizeof code_buf,
+                                                  ImGuiInputTextFlags_CharsUppercase | ImGuiInputTextFlags_EnterReturnsTrue);
+            ImGui::SameLine();
+            bool valid = !room_code_normalize(code_buf).empty();
+            ImGui::BeginDisabled(!valid);
+            if (ImGui::Button(tr(S::RoomJoin)) || (enter && valid)) launch_net(LaunchRequest::NetRoomJoin);
+            ImGui::EndDisabled();
+            if (code_buf[0] && !valid) ImGui::TextColored(ui::kHelp, "%s", tr(S::RoomBadCode));
+            panels::end_rows();
+        }
+        ImGui::EndDisabled();
+        ImGui::Spacing();
+        if (panels::begin_rows("##delay")) {
+            panels::row_label(tr(S::NetDelay));
+            std::string cur = set.net_delay < 0 ? tr(S::NetDelayAuto) : fmt(S::NetDelayFrames, set.net_delay);
+            if (ImGui::BeginCombo("##delay", cur.c_str())) {
+                for (int d = -1; d <= 8; ++d) {
+                    std::string name = d < 0 ? tr(S::NetDelayAuto) : fmt(S::NetDelayFrames, d);
+                    if (ImGui::Selectable(name.c_str(), d == set.net_delay)) { set.net_delay = d; save(); }
+                }
+                ImGui::EndCombo();
+            }
+            panels::end_rows();
+        }
+        ImGui::Spacing();
+        if (ImGui::CollapsingHeader(tr(S::NetAdvanced))) {
+            ImGui::BeginDisabled(!ok);
+            if (big_button(tr(S::NetHostIp))) launch_net(LaunchRequest::NetHostIp);
+            if (panels::begin_rows("##ip")) {
+                panels::row_label(tr(S::NetAddress));
+                const float sc = ImGui::GetStyle().FontScaleDpi;
+                ImGui::SetNextItemWidth(180 * sc);
+                ImGui::InputTextWithHint("##peer", "203.0.113.7:7845", peer_buf, sizeof peer_buf);
+                ImGui::SameLine();
+                ImGui::BeginDisabled(!peer_buf[0]);
+                if (ImGui::Button(tr(S::NetJoinIp))) launch_net(LaunchRequest::NetJoinIp);
+                ImGui::EndDisabled();
+                panels::end_rows();
+            }
+            ImGui::EndDisabled();
+        }
     }
 
     void draw_files() {
@@ -363,6 +444,7 @@ struct Launcher::Impl {
                 ImGui::BeginChild("##tab");
                 switch (t) {
                 case TabPlay: draw_play(); break;
+                case TabOnline: draw_online(); break;
                 case TabControls: panels::controls(ctx); break;
                 case TabVideo: panels::video_audio(ctx); break;
                 case TabFiles: draw_files(); break;
@@ -506,6 +588,7 @@ LaunchRequest Launcher::run() {
     d.done = false;
     d.focus = true;
     d.result = LaunchRequest::Quit;
+    d.net_req = LaunchRequest{};
     d.reload_settings();
     SDL_SetRenderLogicalPresentation(d.ren, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
     if (d.screen == Main) { d.reload_library(); if (!(d.have_lib && d.lib.complete())) d.screen = WizWelcome; }
@@ -533,7 +616,9 @@ LaunchRequest Launcher::run() {
     }
     d.job.wait();
     d.save();
-    return {d.result};
+    LaunchRequest r = d.result == LaunchRequest::Play ? d.net_req : LaunchRequest{};
+    r.kind = d.result;
+    return r;
 }
 
 void Launcher::screenshots(const std::string& base) {
@@ -552,7 +637,7 @@ void Launcher::screenshots(const std::string& base) {
     const char* wiz[] = {"wiz1", "wiz2", "wiz3"};
     for (int s = WizWelcome; s <= WizPrepare; ++s) { d.screen = (Screen)s; shot(wiz[s]); }
     d.screen = Main;
-    const char* tabs[] = {"jugar", "controles", "video", "archivos", "acerca"};
+    const char* tabs[] = {"jugar", "online", "controles", "video", "archivos", "acerca"};
     for (int t = 0; t < TabCount; ++t) { d.force_tab = t; shot(tabs[t]); }
     d.screen = keep;
 }
