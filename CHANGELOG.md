@@ -4,7 +4,7 @@ Cada versión tiene su sección `## vX.Y.Z`. Al publicar una etiqueta, el texto 
 
 Each version has its own `## vX.Y.Z` section, used as the Release notes when the tag is published.
 
-## Sin publicar / Unreleased
+## v0.3.0 — 2026-12-15
 
 ### Añadido
 - **Online con código de sala.** Pestaña **Online** del launcher: uno crea la sala y le pasa el código de 6 letras al otro. Sin IP ni puertos abiertos. El modo por IP sigue en **Online → Avanzado**.

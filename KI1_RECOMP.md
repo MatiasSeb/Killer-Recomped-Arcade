@@ -433,7 +433,8 @@ Las otras revisiones (L1.4, L1.3, proto 4.7, AnyIDE) usan el mismo disco y la mi
 MAME; quedan sin probar porque no tenemos esos volcados. La firma del exe se descartó (costo).
 
 - [ ] Hito 3: online con código de sala (Cloudflare + STUN + perforación de NAT). Código listo en
-  dos PRs; falta desplegar el servidor y probarlo entre dos casas.
+  dos PRs; servidor desplegado en `https://ki1-salas.matiasbustoslagos.workers.dev` (15/12/2026,
+  probado con dos exes en este PC: sala, conexión y partida idénticas). Falta probarlo entre dos casas.
   - `server/`: Worker + Durable Object (una sala por código, borra a los 10 min, límite de
     creación por IP). Protocolo y despliegue en `docs/salas.md`.
   - `runtime/net/`: `udp` (socket común, también lo usa `netplay`), `stun` (RFC 5389, por el mismo
