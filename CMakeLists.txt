@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.20)
-project(ki1_recomp VERSION 0.3.0 LANGUAGES C CXX)
+project(ki1_recomp VERSION 0.3.1 LANGUAGES C CXX)
 
 # Identidad de la build: versión (arriba), commit y repositorio (Acerca de y aviso de actualización).
 set(KI1_REPO "MatiasSeb/Killer-Recomped-Arcade" CACHE STRING "repositorio de GitHub (dueño/nombre)")
 # Servidor de salas del online con código (server/, ver docs/salas.md). Vacío: solo online por IP,
 # salvo que game.ini ([net] room_server) o --room-server digan otro.
-set(KI1_ROOM_SERVER "https://ki1-salas.matiasbustoslagos.workers.dev" CACHE STRING "URL del servidor de salas (https://...workers.dev)")
+set(KI1_ROOM_SERVER "https://ki1-salas.kiarcade-recomp.workers.dev" CACHE STRING "URL del servidor de salas (https://...workers.dev)")
 if(NOT KI1_COMMIT)
   execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
                   OUTPUT_VARIABLE KI1_COMMIT_AUTO OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)

@@ -4,6 +4,14 @@ Cada versión tiene su sección `## vX.Y.Z`. Al publicar una etiqueta, el texto 
 
 Each version has its own `## vX.Y.Z` section, used as the Release notes when the tag is published.
 
+## v0.3.1 — 2026-12-15
+
+### Corregido
+- El online con código de sala de la v0.3.0 apuntaba a una dirección del servidor que ya no existe: esta versión usa la nueva. Si tienes la v0.3.0, actualiza a esta.
+
+### Fixed (English)
+- Room-code online in v0.3.0 pointed to a server address that no longer exists; this version uses the new one. If you have v0.3.0, update to this one.
+
 ## v0.3.0 — 2026-12-15
 
 ### Añadido
